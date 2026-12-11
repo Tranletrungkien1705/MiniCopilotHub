@@ -31,6 +31,7 @@ import { RbacPage } from './pages/RbacPage.jsx';
 import { VaultPage } from './pages/VaultPage.jsx';
 import { MonitorPage } from './pages/MonitorPage.jsx';
 import { ConsolePage } from './pages/ConsolePage.jsx';
+import { McpShareChatPage } from './pages/McpShareChatPage.jsx';
 
 const NAV_GROUPS = [
   {
@@ -406,6 +407,14 @@ function AppShell() {
 }
 
 export default function App() {
+  const isMcpShareChat = typeof window !== 'undefined' && window.location.pathname.startsWith('/mcp-chat');
+  if (isMcpShareChat) {
+    return (
+      <VinaI18nProvider>
+        <McpShareChatPage />
+      </VinaI18nProvider>
+    );
+  }
   return (
     <VinaI18nProvider>
       <AppShell />

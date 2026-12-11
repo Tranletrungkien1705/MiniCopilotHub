@@ -130,5 +130,34 @@ export const api = {
   copilotConfirm: (actionId) => request(`/api/v1/copilot/confirm/${encodeURIComponent(actionId)}`, { method: 'POST' }),
   copilotCancel: (actionId) => request(`/api/v1/copilot/cancel/${encodeURIComponent(actionId)}`, { method: 'POST' }),
   copilotApis: () => request('/api/v1/copilot/apis'),
-  copilotMeta: () => request('/api/v1/copilot/meta')
+  copilotMeta: () => request('/api/v1/copilot/meta'),
+
+  // 7. Expiring Shareable MCP Access Tokens
+  getMcpTokens: () => request('/api/v1/mcp-tokens'),
+  createMcpToken: (payload) => request('/api/v1/mcp-tokens', { method: 'POST', body: payload }),
+  getMcpShareBundle: (id) => request(`/api/v1/mcp-tokens/${encodeURIComponent(id)}/share-bundle`),
+  extendMcpToken: (id, payload) => request(`/api/v1/mcp-tokens/${encodeURIComponent(id)}/extend`, { method: 'POST', body: payload }),
+  revokeMcpToken: (id, payload = {}) => request(`/api/v1/mcp-tokens/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: payload }),
+  deleteMcpToken: (id) => request(`/api/v1/mcp-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // 8. Public MCP Server (Authenticated strictly via expiring MCP Token)
+  getMcpInfo: async (token) => {
+    const res = await fetch(`/api/v1/mcp/info?token=${encodeURIComponent(token || '')}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  },
+  callMcpRpc: async (token, method, params = {}, id = Date.now()) => {
+    const res = await fetch(`/mcp?token=${encodeURIComponent(token || '')}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method, params })
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  }
 };

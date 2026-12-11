@@ -572,4 +572,31 @@ public static class CopilotHubSeedCatalog
                 CreatedAtUtc: now.AddDays(-2))
         ];
     }
+
+    public static IReadOnlyList<McpAccessTokenRecord> BuildSeedMcpTokens(VaultCryptoService crypto)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var rawToken = McpTokenService.GenerateRawToken();
+        return
+        [
+            new(
+                Id: "mcp-demo-partner-001",
+                Name: "Demo MCP Chatbot — Đối tác Tra cứu DMS / CSKH / Hợp đồng",
+                RecipientEmail: "partner.demo@vinacore.vn",
+                TokenPrefix: McpTokenService.ExtractPrefix(rawToken),
+                TokenHashSha256: McpTokenService.ComputeSha256Hex(rawToken),
+                EncryptedToken: crypto.Encrypt(rawToken),
+                AllowedApps: "MiniDMS,MiniCSKH,MiniContract",
+                AllowedMethods: "GET",
+                AllowedRoles: "Viewer",
+                MaxCalls: 500,
+                UsedCalls: 4,
+                ExpiresAtUtc: now.AddDays(7),
+                IsRevoked: false,
+                RevokedReason: null,
+                LastUsedAtUtc: now.AddMinutes(-15),
+                CreatedBy: "admin@vinacore.vn",
+                CreatedAtUtc: now.AddHours(-2))
+        ];
+    }
 }

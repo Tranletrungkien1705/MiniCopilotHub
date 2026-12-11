@@ -324,3 +324,94 @@ public sealed record ResolveAlertRequest(
 
 public sealed record SuspendUserRequest(
     string? Reason);
+
+// ============ Expiring Shareable MCP Access Tokens & MCP Server ============
+
+public sealed record McpAccessTokenRecord(
+    string Id,
+    string Name,
+    string RecipientEmail,
+    string TokenPrefix,
+    string TokenHashSha256,
+    string EncryptedToken,
+    string AllowedApps,
+    string AllowedMethods,
+    string AllowedRoles,
+    int MaxCalls,
+    int UsedCalls,
+    DateTimeOffset ExpiresAtUtc,
+    bool IsRevoked,
+    string? RevokedReason,
+    DateTimeOffset? LastUsedAtUtc,
+    string CreatedBy,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record McpAccessTokenDto(
+    string Id,
+    string Name,
+    string RecipientEmail,
+    string TokenPrefix,
+    string MaskedToken,
+    string AllowedApps,
+    string AllowedMethods,
+    string AllowedRoles,
+    int MaxCalls,
+    int UsedCalls,
+    DateTimeOffset ExpiresAtUtc,
+    long RemainingSeconds,
+    string Status,
+    bool IsRevoked,
+    string? RevokedReason,
+    DateTimeOffset? LastUsedAtUtc,
+    string CreatedBy,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record CreateMcpTokenRequest(
+    string Name,
+    string? RecipientEmail,
+    string? AllowedApps,
+    string? AllowedMethods,
+    string? AllowedRoles,
+    int? MaxCalls,
+    int? ExpiresInMinutes,
+    DateTimeOffset? ExpiresAtUtc);
+
+public sealed record McpShareBundleDto(
+    string TokenId,
+    string Name,
+    string RecipientEmail,
+    string RawToken,
+    string MaskedToken,
+    string Status,
+    DateTimeOffset ExpiresAtUtc,
+    long RemainingSeconds,
+    string AllowedApps,
+    string AllowedMethods,
+    string AllowedRoles,
+    int MaxCalls,
+    int UsedCalls,
+    string WebChatLink,
+    string McpEndpointUrl,
+    string McpClientConfigJson);
+
+public sealed record CreateMcpTokenResponse(
+    McpAccessTokenDto Token,
+    string RawToken,
+    string WebChatLink,
+    string McpEndpointUrl,
+    string McpClientConfigJson);
+
+public sealed record ExtendMcpTokenRequest(
+    int? ExtendMinutes,
+    DateTimeOffset? NewExpiresAtUtc,
+    string? Reason);
+
+public sealed record RevokeMcpTokenRequest(
+    string? Reason);
+
+public sealed record McpTokenValidationResult(
+    bool IsValid,
+    int HttpStatusCode,
+    string? ErrorCode,
+    string? ErrorMessage,
+    McpAccessTokenRecord? Token);

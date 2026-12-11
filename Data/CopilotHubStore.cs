@@ -148,6 +148,26 @@ public sealed class CopilotHubStore : IAsyncDisposable
                         "CreatedAtUtc" VARCHAR(64) NOT NULL
                     );
                     CREATE INDEX IF NOT EXISTS "IX_BehaviorAlerts_Status" ON "BehaviorAlerts" ("Status", "CreatedAtUtc");
+                    CREATE TABLE IF NOT EXISTS "McpAccessTokens" (
+                        "Id" VARCHAR(64) PRIMARY KEY,
+                        "Name" VARCHAR(200) NOT NULL,
+                        "RecipientEmail" VARCHAR(160) NOT NULL,
+                        "TokenPrefix" VARCHAR(32) NOT NULL,
+                        "TokenHashSha256" VARCHAR(128) NOT NULL UNIQUE,
+                        "EncryptedToken" TEXT NOT NULL,
+                        "AllowedApps" TEXT NOT NULL,
+                        "AllowedMethods" VARCHAR(64) NOT NULL,
+                        "AllowedRoles" VARCHAR(128) NOT NULL,
+                        "MaxCalls" INTEGER NOT NULL,
+                        "UsedCalls" INTEGER NOT NULL,
+                        "ExpiresAtUtc" VARCHAR(64) NOT NULL,
+                        "IsRevoked" INTEGER NOT NULL,
+                        "RevokedReason" TEXT,
+                        "LastUsedAtUtc" VARCHAR(64),
+                        "CreatedBy" VARCHAR(160) NOT NULL,
+                        "CreatedAtUtc" VARCHAR(64) NOT NULL
+                    );
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_McpAccessTokens_Hash" ON "McpAccessTokens" ("TokenHashSha256");
                     """;
                 await VinaSafeMigrator.ExecuteDdlAsync(conn, ddl, ct);
 
@@ -212,6 +232,14 @@ public sealed class CopilotHubStore : IAsyncDisposable
                     foreach (var h in CopilotHubSeedCatalog.BuildSeedHistory())
                     {
                         await InsertHistoryInternalAsync(conn, h, ct);
+                    }
+                }
+
+                if (await CountAsync(conn, "McpAccessTokens", ct) == 0)
+                {
+                    foreach (var tok in CopilotHubSeedCatalog.BuildSeedMcpTokens(_crypto))
+                    {
+                        await InsertMcpTokenInternalAsync(conn, tok, ct);
                     }
                 }
             }, ct);
@@ -1268,6 +1296,139 @@ public sealed class CopilotHubStore : IAsyncDisposable
         return new NotificationFeedResponse(items.OrderByDescending(i => i.CreatedAtUtc).Take(20).ToList());
     }
 
+    // ==================== MCP ACCESS TOKENS ====================
+
+    public async Task<IReadOnlyList<McpAccessTokenRecord>> ListMcpTokensAsync(CancellationToken ct = default)
+    {
+        await EnsureSchemaAndSeedAsync(ct);
+        return await _pool.ExecuteAsync(async conn =>
+        {
+            var list = new List<McpAccessTokenRecord>();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT "Id","Name","RecipientEmail","TokenPrefix","TokenHashSha256","EncryptedToken",
+                       "AllowedApps","AllowedMethods","AllowedRoles","MaxCalls","UsedCalls",
+                       "ExpiresAtUtc","IsRevoked","RevokedReason","LastUsedAtUtc","CreatedBy","CreatedAtUtc"
+                FROM "McpAccessTokens"
+                ORDER BY "CreatedAtUtc" DESC;
+                """;
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) list.Add(ReadMcpToken(r));
+            return list;
+        }, ct);
+    }
+
+    public async Task<McpAccessTokenRecord?> GetMcpTokenByIdAsync(string id, CancellationToken ct = default)
+    {
+        await EnsureSchemaAndSeedAsync(ct);
+        return await _pool.ExecuteAsync(async conn =>
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT "Id","Name","RecipientEmail","TokenPrefix","TokenHashSha256","EncryptedToken",
+                       "AllowedApps","AllowedMethods","AllowedRoles","MaxCalls","UsedCalls",
+                       "ExpiresAtUtc","IsRevoked","RevokedReason","LastUsedAtUtc","CreatedBy","CreatedAtUtc"
+                FROM "McpAccessTokens" WHERE "Id" = @id;
+                """;
+            VinaDbUtil.AddParameter(cmd, "@id", id);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            return await r.ReadAsync(ct) ? ReadMcpToken(r) : null;
+        }, ct);
+    }
+
+    public async Task<McpAccessTokenRecord?> GetMcpTokenByHashAsync(string tokenHashSha256, CancellationToken ct = default)
+    {
+        await EnsureSchemaAndSeedAsync(ct);
+        return await _pool.ExecuteAsync(async conn =>
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT "Id","Name","RecipientEmail","TokenPrefix","TokenHashSha256","EncryptedToken",
+                       "AllowedApps","AllowedMethods","AllowedRoles","MaxCalls","UsedCalls",
+                       "ExpiresAtUtc","IsRevoked","RevokedReason","LastUsedAtUtc","CreatedBy","CreatedAtUtc"
+                FROM "McpAccessTokens" WHERE "TokenHashSha256" = @hash;
+                """;
+            VinaDbUtil.AddParameter(cmd, "@hash", tokenHashSha256);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            return await r.ReadAsync(ct) ? ReadMcpToken(r) : null;
+        }, ct);
+    }
+
+    public async Task InsertMcpTokenAsync(McpAccessTokenRecord rec, CancellationToken ct = default)
+    {
+        await EnsureSchemaAndSeedAsync(ct);
+        await _pool.ExecuteAsync(conn => InsertMcpTokenInternalAsync(conn, rec, ct), ct);
+    }
+
+    public async Task<McpAccessTokenRecord?> UpdateMcpTokenExpiryAsync(string id, DateTimeOffset newExpiresAtUtc, CancellationToken ct = default)
+    {
+        await EnsureSchemaAndSeedAsync(ct);
+        var updated = await _pool.ExecuteAsync(async conn =>
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE "McpAccessTokens"
+                SET "ExpiresAtUtc" = @exp
+                WHERE "Id" = @id;
+                """;
+            VinaDbUtil.AddParameter(cmd, "@id", id);
+            VinaDbUtil.AddParameter(cmd, "@exp", newExpiresAtUtc.ToUniversalTime().ToString("O"));
+            return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        }, ct);
+
+        return updated ? await GetMcpTokenByIdAsync(id, ct) : null;
+    }
+
+    public async Task<McpAccessTokenRecord?> RevokeMcpTokenAsync(string id, string? reason, CancellationToken ct = default)
+    {
+        await EnsureSchemaAndSeedAsync(ct);
+        var updated = await _pool.ExecuteAsync(async conn =>
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE "McpAccessTokens"
+                SET "IsRevoked" = 1, "RevokedReason" = @reason
+                WHERE "Id" = @id;
+                """;
+            VinaDbUtil.AddParameter(cmd, "@id", id);
+            VinaDbUtil.AddParameter(cmd, "@reason", reason);
+            return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        }, ct);
+
+        return updated ? await GetMcpTokenByIdAsync(id, ct) : null;
+    }
+
+    public async Task<McpAccessTokenRecord?> IncrementMcpTokenUsageAsync(string id, DateTimeOffset usedAtUtc, CancellationToken ct = default)
+    {
+        await EnsureSchemaAndSeedAsync(ct);
+        var updated = await _pool.ExecuteAsync(async conn =>
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE "McpAccessTokens"
+                SET "UsedCalls" = "UsedCalls" + 1, "LastUsedAtUtc" = @ts
+                WHERE "Id" = @id;
+                """;
+            VinaDbUtil.AddParameter(cmd, "@id", id);
+            VinaDbUtil.AddParameter(cmd, "@ts", usedAtUtc.ToUniversalTime().ToString("O"));
+            return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        }, ct);
+
+        return updated ? await GetMcpTokenByIdAsync(id, ct) : null;
+    }
+
+    public async Task<bool> DeleteMcpTokenAsync(string id, CancellationToken ct = default)
+    {
+        await EnsureSchemaAndSeedAsync(ct);
+        return await _pool.ExecuteAsync(async conn =>
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """DELETE FROM "McpAccessTokens" WHERE "Id" = @id;""";
+            VinaDbUtil.AddParameter(cmd, "@id", id);
+            return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        }, ct);
+    }
+
     // ==================== INTERNAL HELPERS ====================
 
     private static async Task InsertVaultKeyInternalAsync(DbConnection conn, VaultKeyRecord k, CancellationToken ct)
@@ -1473,6 +1634,55 @@ public sealed class CopilotHubStore : IAsyncDisposable
         VinaDbUtil.AddParameter(cmd, "@ca", a.CreatedAtUtc.ToString("O"));
         await cmd.ExecuteNonQueryAsync(ct);
     }
+
+    private static async Task InsertMcpTokenInternalAsync(DbConnection conn, McpAccessTokenRecord t, CancellationToken ct)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO "McpAccessTokens"
+            ("Id","Name","RecipientEmail","TokenPrefix","TokenHashSha256","EncryptedToken",
+             "AllowedApps","AllowedMethods","AllowedRoles","MaxCalls","UsedCalls",
+             "ExpiresAtUtc","IsRevoked","RevokedReason","LastUsedAtUtc","CreatedBy","CreatedAtUtc")
+            VALUES (@id,@name,@rem,@pref,@hash,@enc,@apps,@meth,@roles,@max,@used,@exp,@rev,@rr,@lu,@cby,@cat);
+            """;
+        VinaDbUtil.AddParameter(cmd, "@id", t.Id);
+        VinaDbUtil.AddParameter(cmd, "@name", t.Name);
+        VinaDbUtil.AddParameter(cmd, "@rem", t.RecipientEmail);
+        VinaDbUtil.AddParameter(cmd, "@pref", t.TokenPrefix);
+        VinaDbUtil.AddParameter(cmd, "@hash", t.TokenHashSha256);
+        VinaDbUtil.AddParameter(cmd, "@enc", t.EncryptedToken);
+        VinaDbUtil.AddParameter(cmd, "@apps", t.AllowedApps);
+        VinaDbUtil.AddParameter(cmd, "@meth", t.AllowedMethods);
+        VinaDbUtil.AddParameter(cmd, "@roles", t.AllowedRoles);
+        VinaDbUtil.AddParameter(cmd, "@max", t.MaxCalls);
+        VinaDbUtil.AddParameter(cmd, "@used", t.UsedCalls);
+        VinaDbUtil.AddParameter(cmd, "@exp", t.ExpiresAtUtc.ToUniversalTime().ToString("O"));
+        VinaDbUtil.AddParameter(cmd, "@rev", t.IsRevoked ? 1 : 0);
+        VinaDbUtil.AddParameter(cmd, "@rr", t.RevokedReason);
+        VinaDbUtil.AddParameter(cmd, "@lu", t.LastUsedAtUtc?.ToUniversalTime().ToString("O"));
+        VinaDbUtil.AddParameter(cmd, "@cby", t.CreatedBy);
+        VinaDbUtil.AddParameter(cmd, "@cat", t.CreatedAtUtc.ToUniversalTime().ToString("O"));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static McpAccessTokenRecord ReadMcpToken(DbDataReader r) => new(
+        Id: r.GetString(0),
+        Name: r.GetString(1),
+        RecipientEmail: r.GetString(2),
+        TokenPrefix: r.GetString(3),
+        TokenHashSha256: r.GetString(4),
+        EncryptedToken: r.GetString(5),
+        AllowedApps: r.GetString(6),
+        AllowedMethods: r.GetString(7),
+        AllowedRoles: r.GetString(8),
+        MaxCalls: Convert.ToInt32(r.GetValue(9)),
+        UsedCalls: Convert.ToInt32(r.GetValue(10)),
+        ExpiresAtUtc: ParseDto(r.GetString(11)),
+        IsRevoked: Convert.ToInt32(r.GetValue(12)) == 1,
+        RevokedReason: r.IsDBNull(13) ? null : r.GetString(13),
+        LastUsedAtUtc: ParseNullableDto(r, 14),
+        CreatedBy: r.GetString(15),
+        CreatedAtUtc: ParseDto(r.GetString(16)));
 
     private static VaultKeyRecord ReadVaultKey(DbDataReader r) => new(
         Id: r.GetString(0),

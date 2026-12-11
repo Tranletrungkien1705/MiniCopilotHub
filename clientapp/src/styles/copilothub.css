@@ -1338,3 +1338,176 @@ body {
     display: none;
   }
 }
+
+/* ==================== MCP Tokens & Standalone Share Chat Portal ==================== */
+
+.ch-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ch-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--ch-border-strong);
+  background: #ffffff;
+  color: var(--ch-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.14s ease;
+}
+
+.ch-preset-btn:hover:not(:disabled) {
+  border-color: var(--ch-brand);
+  color: var(--ch-brand);
+  background: var(--ch-brand-soft);
+}
+
+.ch-preset-btn.active {
+  background: var(--ch-brand);
+  border-color: var(--ch-brand);
+  color: #ffffff;
+}
+
+.ch-app-picker {
+  border: 1px solid var(--ch-border);
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 10px;
+}
+
+.ch-app-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.ch-app-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--ch-border);
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ch-ink-2);
+  cursor: pointer;
+}
+
+.ch-app-check.checked {
+  border-color: var(--ch-brand-border);
+  background: var(--ch-brand-soft);
+  color: var(--ch-brand);
+}
+
+.ch-share-box {
+  border: 1px solid var(--ch-border);
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ch-share-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ch-mcp-portal {
+  min-height: 100dvh;
+  background: var(--ch-bg);
+  display: flex;
+  flex-direction: column;
+}
+
+.ch-mcp-topbar {
+  background: #ffffff;
+  border-bottom: 1px solid var(--ch-border);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.ch-mcp-topbar-inner {
+  max-width: 1420px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ch-mcp-main {
+  max-width: 1420px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 18px 24px 36px;
+  flex: 1;
+}
+
+.ch-mcp-scope-card {
+  border-left: 4px solid var(--ch-brand);
+}
+
+.ch-mcp-quota-box {
+  min-width: 220px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: #f8fafc;
+  border: 1px solid var(--ch-border);
+}
+
+.ch-mcp-error-banner {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--ch-danger-border);
+  background: var(--ch-danger-bg);
+  color: #991b1b;
+}
+
+.ch-mcp-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 16px;
+  background: #ffffff;
+  border-top: 1px solid var(--ch-border);
+}
+
+.ch-mcp-tool-card {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--ch-border);
+}
+
+@media (max-width: 768px) {
+  .ch-app-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ch-mcp-topbar-inner,
+  .ch-mcp-main {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .ch-mcp-quota-box {
+    width: 100%;
+  }
+}

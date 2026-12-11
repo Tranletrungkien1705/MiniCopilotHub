@@ -39,6 +39,7 @@ builder.Services.AddSingleton<ChatbotRbacService>();
 builder.Services.AddSingleton<BehaviorMonitorService>();
 builder.Services.AddSingleton<RegistrySyncService>();
 builder.Services.AddSingleton<HubAuthService>();
+builder.Services.AddSingleton<McpTokenService>();
 
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient("RegistrySync", c => c.Timeout = TimeSpan.FromSeconds(6));
@@ -83,6 +84,12 @@ builder.Services.AddAuthentication(options =>
         var bearerOrSso = ExtractBearerOrSsoCookieToken(ctx);
         if (!string.IsNullOrWhiteSpace(bearerOrSso))
         {
+            if (bearerOrSso.StartsWith(McpTokenService.TokenHeaderPrefix, StringComparison.OrdinalIgnoreCase) ||
+                ctx.Request.Path.StartsWithSegments("/mcp") ||
+                ctx.Request.Path.StartsWithSegments("/api/v1/mcp"))
+            {
+                return "HubLocal";
+            }
             return HubAuthService.IsLocalHmacTokenFormat(bearerOrSso) ? "HubLocal" : "MiniSsoJwt";
         }
         if (ctx.Request.Cookies.TryGetValue(HubAuthService.CookieName, out var localCookie) &&
@@ -189,7 +196,7 @@ app.Use(async (ctx, next) =>
         ctx.RequestServices.GetRequiredService<HubAuthService>().ClearCookie(ctx);
     }
     if (VinaDbUtil.IsPostgreSql(runtimeConnStr) &&
-        ctx.Request.Path.StartsWithSegments("/api") &&
+        (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/mcp")) &&
         !ctx.Request.Path.StartsWithSegments("/api/auth"))
     {
         await seedCoordinator.WaitForCurrentSeedAsync(ctx.RequestAborted);
