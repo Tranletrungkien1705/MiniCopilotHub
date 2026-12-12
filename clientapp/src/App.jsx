@@ -27,9 +27,11 @@ import {
 import { Modal } from './components/DetailDrawer.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { RegistryPage } from './pages/RegistryPage.jsx';
+import { AppRegistryDetailPage } from './pages/AppRegistryDetailPage.jsx';
 import { RbacPage } from './pages/RbacPage.jsx';
 import { VaultPage } from './pages/VaultPage.jsx';
 import { MonitorPage } from './pages/MonitorPage.jsx';
+import { AlertDetailPage } from './pages/AlertDetailPage.jsx';
 import { ConsolePage } from './pages/ConsolePage.jsx';
 import { McpShareChatPage } from './pages/McpShareChatPage.jsx';
 
@@ -62,14 +64,23 @@ const NAV_GROUPS = [
 
 const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items.map((it) => ({ ...it, groupLabel: g.label })));
 
-function parsePageFromPath(pathname) {
+function parseRouteFromLocation(pathname, search = '') {
   const p = String(pathname || '/').replace(/\/+$/, '') || '/';
-  if (p === '/registry') return 'registry';
-  if (p === '/rbac') return 'rbac';
-  if (p === '/vault') return 'vault';
-  if (p === '/monitor') return 'monitor';
-  if (p === '/console') return 'console';
-  return 'dashboard';
+  const sp = new URLSearchParams(search || '');
+  if (p.startsWith('/registry/')) {
+    const appCode = decodeURIComponent(p.slice('/registry/'.length));
+    return { page: 'registry-detail', navKey: 'registry', appCode, endpointId: sp.get('endpointId') || null };
+  }
+  if (p.startsWith('/monitor/alerts/')) {
+    const alertId = decodeURIComponent(p.slice('/monitor/alerts/'.length));
+    return { page: 'alert-detail', navKey: 'monitor', alertId };
+  }
+  if (p === '/registry') return { page: 'registry', navKey: 'registry' };
+  if (p === '/rbac') return { page: 'rbac', navKey: 'rbac' };
+  if (p === '/vault') return { page: 'vault', navKey: 'vault' };
+  if (p === '/monitor') return { page: 'monitor', navKey: 'monitor' };
+  if (p === '/console') return { page: 'console', navKey: 'console' };
+  return { page: 'dashboard', navKey: 'dashboard' };
 }
 
 function pathForPage(key) {
@@ -87,7 +98,8 @@ const DEFAULT_SESSION = {
 };
 
 function AppShell() {
-  const [activePage, setActivePage] = useState(() => parsePageFromPath(window.location.pathname));
+  const [route, setRoute] = useState(() => parseRouteFromLocation(window.location.pathname, window.location.search));
+  const activePage = route.page;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [navSearch, setNavSearch] = useState('');
@@ -107,17 +119,23 @@ function AppShell() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const navigate = useCallback((pageKey) => {
-    const nextPath = pathForPage(pageKey);
-    if (window.location.pathname !== nextPath) {
+  const navigatePath = useCallback((nextPath) => {
+    const currentFull = `${window.location.pathname}${window.location.search}`;
+    if (currentFull !== nextPath) {
       window.history.pushState(null, '', nextPath);
     }
-    setActivePage(pageKey);
+    const [pathname, search] = String(nextPath).split('?');
+    setRoute(parseRouteFromLocation(pathname, search ? `?${search}` : ''));
     setMobileNavOpen(false);
   }, []);
 
+  const navigate = useCallback((pageKey) => {
+    const nextPath = pathForPage(pageKey);
+    navigatePath(nextPath);
+  }, [navigatePath]);
+
   useEffect(() => {
-    const onPop = () => setActivePage(parsePageFromPath(window.location.pathname));
+    const onPop = () => setRoute(parseRouteFromLocation(window.location.pathname, window.location.search));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -156,7 +174,12 @@ function AppShell() {
     showToast('Đã đăng xuất khỏi phiên làm việc.', 'info');
   };
 
-  const currentNav = ALL_NAV_ITEMS.find((i) => i.key === activePage) || ALL_NAV_ITEMS[0];
+  const currentNav = ALL_NAV_ITEMS.find((i) => i.key === route.navKey) || ALL_NAV_ITEMS[0];
+  const currentCrumbLabel = route.page === 'registry-detail'
+    ? `${currentNav.label} / ${route.appCode}`
+    : route.page === 'alert-detail'
+      ? `${currentNav.label} / Cảnh báo #${route.alertId}`
+      : currentNav.label;
 
   const visibleGroups = useMemo(() => {
     const q = navSearch.trim().toLowerCase();
@@ -248,7 +271,7 @@ function AppShell() {
                     <button
                       key={item.key}
                       type="button"
-                      className={`vc-nav-item ${activePage === item.key ? 'active' : ''}`}
+                      className={`vc-nav-item ${route.navKey === item.key ? 'active' : ''}`}
                       onClick={() => navigate(item.key)}
                       title={item.label}
                     >
@@ -302,7 +325,7 @@ function AppShell() {
             <div className="ch-topbar-crumb" aria-label="Vị trí hiện tại">
               <span>{currentNav.groupLabel}</span>
               <span>/</span>
-              <strong>{currentNav.label}</strong>
+              <strong>{currentCrumbLabel}</strong>
             </div>
           </div>
 
@@ -325,10 +348,25 @@ function AppShell() {
           {activePage === 'dashboard' ? (
             <DashboardPage onNavigate={navigate} onToast={showToast} onSummaryLoaded={handleSummaryLoaded} />
           ) : null}
-          {activePage === 'registry' ? <RegistryPage onToast={showToast} /> : null}
+          {activePage === 'registry' ? <RegistryPage onToast={showToast} onNavigatePath={navigatePath} /> : null}
+          {activePage === 'registry-detail' ? (
+            <AppRegistryDetailPage
+              appCode={route.appCode}
+              initialEndpointId={route.endpointId}
+              onNavigatePath={navigatePath}
+              onToast={showToast}
+            />
+          ) : null}
           {activePage === 'rbac' ? <RbacPage onToast={showToast} /> : null}
           {activePage === 'vault' ? <VaultPage onToast={showToast} /> : null}
-          {activePage === 'monitor' ? <MonitorPage onToast={showToast} /> : null}
+          {activePage === 'monitor' ? <MonitorPage onToast={showToast} onNavigatePath={navigatePath} /> : null}
+          {activePage === 'alert-detail' ? (
+            <AlertDetailPage
+              alertId={route.alertId}
+              onNavigatePath={navigatePath}
+              onToast={showToast}
+            />
+          ) : null}
           {activePage === 'console' ? <ConsolePage onToast={showToast} /> : null}
         </main>
       </div>

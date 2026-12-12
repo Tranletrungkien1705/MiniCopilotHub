@@ -13,7 +13,7 @@ import {
 } from '../components/Icons.jsx';
 import { DetailDrawer, OutcomeBadge, RiskScoreBar, SeverityBadge, formatDateTime } from '../components/DetailDrawer.jsx';
 
-export function MonitorPage({ onToast }) {
+export function MonitorPage({ onToast, onNavigatePath }) {
   const [alerts, setAlerts] = useState([]);
   const [events, setEvents] = useState([]);
   const [apps, setApps] = useState([]);
@@ -176,7 +176,7 @@ export function MonitorPage({ onToast }) {
             </select>
           </div>
         </div>
-        <div className="ch-table-wrap">
+        <div className="ch-table-wrap" data-no-row-detail="true">
           {alerts.length === 0 ? (
             <div className="ch-empty">
               {loading ? 'Đang tải danh sách cảnh báo...' : 'Không có cảnh báo bất thường nào trong bộ lọc này.'}
@@ -190,12 +190,17 @@ export function MonitorPage({ onToast }) {
                   <th style={{ width: 185 }}>Tài khoản</th>
                   <th>Tiêu đề &amp; Chi tiết cảnh báo</th>
                   <th style={{ width: 140 }}>Thời điểm</th>
-                  <th style={{ width: 290 }}>Hành động xử lý</th>
+                  <th style={{ width: 320 }}>Hành động xử lý</th>
                 </tr>
               </thead>
               <tbody>
                 {alerts.map((a) => (
-                  <tr key={a.id} onDoubleClick={() => setDrawerData({ kind: 'alert', item: a })}>
+                  <tr
+                    key={a.id}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => onNavigatePath?.(`/monitor/alerts/${encodeURIComponent(a.id)}`)}
+                    title="Nhấn để mở trang điều tra chi tiết cảnh báo"
+                  >
                     <td><SeverityBadge severity={a.severity} /></td>
                     <td><span className="ch-code">{a.ruleCode}</span></td>
                     <td>
@@ -207,8 +212,15 @@ export function MonitorPage({ onToast }) {
                       <div className="ch-hint" style={{ marginTop: 2 }}>{a.detail}</div>
                     </td>
                     <td style={{ whiteSpace: 'nowrap', fontSize: 12, color: '#64748b' }}>{formatDateTime(a.createdAtUtc)}</td>
-                    <td>
+                    <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="ch-btn ch-btn-xs ch-btn-primary"
+                          onClick={() => onNavigatePath?.(`/monitor/alerts/${encodeURIComponent(a.id)}`)}
+                        >
+                          Điều tra 4-Tab
+                        </button>
                         {String(a.status).toLowerCase() !== 'resolved' ? (
                           <button
                             type="button"
@@ -217,7 +229,7 @@ export function MonitorPage({ onToast }) {
                             onClick={(e) => { e.stopPropagation(); handleResolveAlert(a); }}
                           >
                             <CheckCircleIcon size={12} />
-                            <span>Đánh dấu đã xử lý</span>
+                            <span>Đã xử lý</span>
                           </button>
                         ) : (
                           <span className="ch-badge ch-badge-green">Đã xử lý</span>
@@ -229,7 +241,7 @@ export function MonitorPage({ onToast }) {
                           onClick={(e) => { e.stopPropagation(); handleSuspendUser(a.userEmail); }}
                         >
                           <LockIcon size={12} />
-                          <span>Khóa quyền Chatbot user này</span>
+                          <span>Khóa Chatbot</span>
                         </button>
                       </div>
                     </td>

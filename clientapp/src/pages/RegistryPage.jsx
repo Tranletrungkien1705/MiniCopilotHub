@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, toList } from '../api/client.js';
 import { ApiBookIcon, PlusIcon, SearchIcon, SyncIcon } from '../components/Icons.jsx';
-import { DetailDrawer, Modal, RiskBadge, formatDateTime, prettyJson } from '../components/DetailDrawer.jsx';
+import { Modal, RiskBadge, formatDateTime } from '../components/DetailDrawer.jsx';
 
 const EMPTY_ENDPOINT = {
   appCode: '',
@@ -19,7 +19,7 @@ const EMPTY_ENDPOINT = {
   enabled: true
 };
 
-export function RegistryPage({ onToast }) {
+export function RegistryPage({ onToast, onNavigatePath }) {
   const [apps, setApps] = useState([]);
   const [endpoints, setEndpoints] = useState([]);
   const [selectedApp, setSelectedApp] = useState('ALL');
@@ -29,10 +29,6 @@ export function RegistryPage({ onToast }) {
   const [riskFilter, setRiskFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [syncingApp, setSyncingApp] = useState('');
-
-  // Detail & inline edit drawer
-  const [drawerItem, setDrawerItem] = useState(null);
-  const [editDraft, setEditDraft] = useState(null);
   const [saving, setSaving] = useState(false);
 
   // Create modal
@@ -122,53 +118,9 @@ export function RegistryPage({ onToast }) {
   };
 
   const openDetail = (ep) => {
-    setDrawerItem(ep);
-    setEditDraft({
-      appCode: ep.appCode || '',
-      httpMethod: ep.httpMethod || 'GET',
-      routeTemplate: ep.routeTemplate || '',
-      controllerAction: ep.controllerAction || '',
-      displayName: ep.displayName || '',
-      functionCitation: ep.functionCitation || '',
-      sourceReference: ep.sourceReference || '',
-      parametersSchemaJson: ep.parametersSchemaJson || '{}',
-      samplePayloadJson: ep.samplePayloadJson || '{}',
-      requiredRoles: ep.requiredRoles || '',
-      riskLevel: ep.riskLevel || 'Low',
-      requiresConfirmation: Boolean(ep.requiresConfirmation),
-      enabled: ep.enabled !== false
-    });
-  };
-
-  const handleSaveDetail = async () => {
-    if (!drawerItem?.id || !editDraft || saving) return;
-    setSaving(true);
-    try {
-      await api.updateEndpoint(drawerItem.id, editDraft);
-      onToast?.('Đã lưu cập nhật trích dẫn hàm API.', 'success');
-      setDrawerItem(null);
-      await Promise.all([loadApps(), loadEndpoints()]);
-    } catch (err) {
-      onToast?.(err.message || 'Không thể lưu cập nhật API.', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteEndpoint = async (ep) => {
-    if (!ep?.id || saving) return;
-    if (!window.confirm(`Xóa API "${ep.httpMethod} ${ep.routeTemplate}" khỏi kho trích dẫn?`)) return;
-    setSaving(true);
-    try {
-      await api.deleteEndpoint(ep.id);
-      onToast?.('Đã xóa API khỏi kho trích dẫn.', 'success');
-      setDrawerItem(null);
-      await Promise.all([loadApps(), loadEndpoints()]);
-    } catch (err) {
-      onToast?.(err.message || 'Không thể xóa API.', 'error');
-    } finally {
-      setSaving(false);
-    }
+    const code = ep?.appCode || (selectedApp !== 'ALL' ? selectedApp : 'MiniCopilotHub');
+    const qs = ep?.id ? `?endpointId=${encodeURIComponent(ep.id)}` : '';
+    onNavigatePath?.(`/registry/${encodeURIComponent(code)}${qs}`);
   };
 
   const handleCreate = async (e) => {
@@ -319,19 +271,28 @@ export function RegistryPage({ onToast }) {
               <option value="Critical">Nghiêm trọng (Critical)</option>
             </select>
             {activeAppObj ? (
-              <button
-                type="button"
-                className="ch-btn ch-btn-sm ch-btn-soft"
-                disabled={Boolean(syncingApp)}
-                onClick={() => handleSyncApp(activeAppObj.appCode)}
-              >
-                <SyncIcon size={14} />
-                <span>Đồng bộ {activeAppObj.appCode}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="ch-btn ch-btn-sm ch-btn-primary"
+                  onClick={() => onNavigatePath?.(`/registry/${encodeURIComponent(activeAppObj.appCode)}`)}
+                >
+                  Mở không gian {activeAppObj.appCode} →
+                </button>
+                <button
+                  type="button"
+                  className="ch-btn ch-btn-sm ch-btn-soft"
+                  disabled={Boolean(syncingApp)}
+                  onClick={() => handleSyncApp(activeAppObj.appCode)}
+                >
+                  <SyncIcon size={14} />
+                  <span>Đồng bộ {activeAppObj.appCode}</span>
+                </button>
+              </>
             ) : null}
           </div>
 
-          <div className="ch-table-wrap">
+          <div className="ch-table-wrap" data-no-row-detail="true">
             {visibleEndpoints.length === 0 ? (
               <div className="ch-empty">
                 {loading ? 'Đang tải danh sách API & trích dẫn hàm...' : 'Không tìm thấy API nào phù hợp bộ lọc hiện tại.'}
@@ -347,15 +308,16 @@ export function RegistryPage({ onToast }) {
                     <th style={{ width: 140 }}>Quyền yêu cầu</th>
                     <th style={{ width: 110 }}>Mức rủi ro</th>
                     <th style={{ width: 100 }}>Trạng thái</th>
-                    <th style={{ width: 135 }}>Thao tác</th>
+                    <th style={{ width: 155 }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleEndpoints.map((ep) => (
                     <tr
                       key={ep.id}
-                      onDoubleClick={() => openDetail(ep)}
-                      title="Nhấp đúp dòng để mở khung chi tiết & sửa trích dẫn"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => openDetail(ep)}
+                      title="Nhấn để mở trang chi tiết API Citations & JSON Schema Editor"
                     >
                       <td>
                         <span className={`ch-method ch-method-${String(ep.httpMethod || 'GET').toUpperCase()}`}>
@@ -407,146 +369,6 @@ export function RegistryPage({ onToast }) {
           </div>
         </section>
       </div>
-
-      {/* Right-hand Detail & Inline Edit Drawer */}
-      <DetailDrawer
-        open={Boolean(drawerItem && editDraft)}
-        title={drawerItem ? `${drawerItem.httpMethod} ${drawerItem.routeTemplate}` : ''}
-        subtitle={drawerItem ? `Ứng dụng: ${drawerItem.appCode} · Cập nhật: ${formatDateTime(drawerItem.updatedAtUtc)}` : ''}
-        onClose={() => setDrawerItem(null)}
-        footer={
-          drawerItem ? (
-            <>
-              <button
-                type="button"
-                className="ch-btn ch-btn-danger"
-                style={{ marginRight: 'auto' }}
-                disabled={saving}
-                onClick={() => handleDeleteEndpoint(drawerItem)}
-              >
-                Xóa API
-              </button>
-              <button type="button" className="ch-btn" onClick={() => setDrawerItem(null)}>Hủy</button>
-              <button type="button" className="ch-btn ch-btn-primary" disabled={saving} onClick={handleSaveDetail}>
-                {saving ? 'Đang lưu...' : 'Lưu trích dẫn'}
-              </button>
-            </>
-          ) : null
-        }
-      >
-        {editDraft ? (
-          <>
-            <div className="ch-form-grid-2">
-              <div className="ch-field">
-                <label className="ch-label">Tên hiển thị nghiệp vụ</label>
-                <input
-                  className="ch-input"
-                  value={editDraft.displayName}
-                  onChange={(e) => setEditDraft((p) => ({ ...p, displayName: e.target.value }))}
-                />
-              </div>
-              <div className="ch-field">
-                <label className="ch-label">Mức rủi ro</label>
-                <select
-                  className="ch-select"
-                  value={editDraft.riskLevel}
-                  onChange={(e) => setEditDraft((p) => ({ ...p, riskLevel: e.target.value }))}
-                >
-                  <option value="Low">Thấp (Low)</option>
-                  <option value="Medium">Trung bình (Medium)</option>
-                  <option value="High">Cao (High)</option>
-                  <option value="Critical">Nghiêm trọng (Critical)</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="ch-field">
-              <label className="ch-label">Trích dẫn tác dụng hàm (functionCitation)</label>
-              <textarea
-                className="ch-textarea"
-                rows={4}
-                value={editDraft.functionCitation}
-                onChange={(e) => setEditDraft((p) => ({ ...p, functionCitation: e.target.value }))}
-                placeholder="Mô tả rõ hàm API này làm gì, khi nào Chatbot nên gọi và tác động dữ liệu..."
-              />
-            </div>
-
-            <div className="ch-form-grid-2">
-              <div className="ch-field">
-                <label className="ch-label">Nguồn tham chiếu (sourceReference)</label>
-                <input
-                  className="ch-input"
-                  value={editDraft.sourceReference}
-                  onChange={(e) => setEditDraft((p) => ({ ...p, sourceReference: e.target.value }))}
-                />
-              </div>
-              <div className="ch-field">
-                <label className="ch-label">Vai trò yêu cầu (requiredRoles)</label>
-                <input
-                  className="ch-input"
-                  value={editDraft.requiredRoles}
-                  onChange={(e) => setEditDraft((p) => ({ ...p, requiredRoles: e.target.value }))}
-                  placeholder="VD: Admin,Manager"
-                />
-              </div>
-            </div>
-
-            <div className="ch-field">
-              <label className="ch-label">Controller / Handler nguồn</label>
-              <input
-                className="ch-input"
-                value={editDraft.controllerAction}
-                onChange={(e) => setEditDraft((p) => ({ ...p, controllerAction: e.target.value }))}
-              />
-            </div>
-
-            <div className="ch-field">
-              <label className="ch-label">Lược đồ tham số (parametersSchemaJson)</label>
-              <textarea
-                className="ch-textarea mono"
-                rows={4}
-                style={{ fontSize: 12 }}
-                value={editDraft.parametersSchemaJson}
-                onChange={(e) => setEditDraft((p) => ({ ...p, parametersSchemaJson: e.target.value }))}
-              />
-            </div>
-
-            <div className="ch-field">
-              <label className="ch-label">Dữ liệu mẫu (samplePayloadJson)</label>
-              <textarea
-                className="ch-textarea mono"
-                rows={4}
-                style={{ fontSize: 12 }}
-                value={editDraft.samplePayloadJson}
-                onChange={(e) => setEditDraft((p) => ({ ...p, samplePayloadJson: e.target.value }))}
-              />
-              <details style={{ marginTop: 4 }}>
-                <summary className="ch-hint" style={{ cursor: 'pointer' }}>Xem định dạng JSON chuẩn</summary>
-                <pre className="ch-pre" style={{ marginTop: 6 }}>{prettyJson(editDraft.samplePayloadJson)}</pre>
-              </details>
-            </div>
-
-            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', paddingTop: 4 }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={editDraft.requiresConfirmation}
-                  onChange={(e) => setEditDraft((p) => ({ ...p, requiresConfirmation: e.target.checked }))}
-                />
-                <span>Bắt buộc xác nhận trước khi thực thi</span>
-              </label>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={editDraft.enabled}
-                  onChange={(e) => setEditDraft((p) => ({ ...p, enabled: e.target.checked }))}
-                />
-                <span>Đang kích hoạt cho Chatbot</span>
-              </label>
-            </div>
-          </>
-        ) : null}
-      </DetailDrawer>
 
       {/* Create New API Modal */}
       <Modal
