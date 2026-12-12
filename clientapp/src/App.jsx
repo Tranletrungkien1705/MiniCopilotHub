@@ -1,27 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  VinaAppSwitcherButton,
   VinaCopilotDrawer,
   VinaI18nProvider,
   VinaLanguageSwitcher,
   VinaNotifBell,
   VinaRowDetailHost
 } from './vinacore-ui/index.js';
+import { VinaSkyTopbar } from './vinacore-ui/components/VinaSkyTopbar.jsx';
 import { api } from './api/client.js';
 import {
   ActivityRadarIcon,
   ApiBookIcon,
   BotConsoleIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  CloseIcon,
   DashboardIcon,
   KeyVaultIcon,
   LogOutIcon,
-  MenuIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
-  SearchIcon,
   ShieldUsersIcon
 } from './components/Icons.jsx';
 import { Modal } from './components/DetailDrawer.jsx';
@@ -181,155 +174,42 @@ function AppShell() {
       ? `${currentNav.label} / Cảnh báo #${route.alertId}`
       : currentNav.label;
 
-  const visibleGroups = useMemo(() => {
-    const q = navSearch.trim().toLowerCase();
-    if (!q) return NAV_GROUPS;
-    return NAV_GROUPS
-      .map((g) => ({
-        ...g,
-        items: g.items.filter((it) => it.label.toLowerCase().includes(q) || g.label.toLowerCase().includes(q))
-      }))
-      .filter((g) => g.items.length > 0);
-  }, [navSearch]);
+  const skyGroups = useMemo(() => (
+    NAV_GROUPS.map((g) => ({
+      id: g.key,
+      label: g.label,
+      direct: g.items.length === 1,
+      items: g.items.map((item) => {
+        let badge = null;
+        if (item.key === 'registry' && summaryCounts.totalApis !== null) badge = summaryCounts.totalApis;
+        else if (item.key === 'vault' && summaryCounts.activeKeys !== null) badge = summaryCounts.activeKeys;
+        else if (item.key === 'monitor' && summaryCounts.openAlerts > 0) badge = summaryCounts.openAlerts;
+        return {
+          id: item.key,
+          label: item.label,
+          to: item.path,
+          badge
+        };
+      })
+    }))
+  ), [summaryCounts]);
 
   const userDisplay = session.fullName || session.name || session.email || 'Tài khoản';
   const avatarInitial = String(userDisplay).trim().charAt(0).toUpperCase() || 'A';
 
   return (
-    <div className="vc-shell">
+    <div className="vsky-shell">
       <VinaRowDetailHost />
-
-      {mobileNavOpen ? (
-        <div className="vc-mobile-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />
-      ) : null}
-
-      {/* SkyCS Clean 1-Sidebar Navigation */}
-      <aside
-        className={`vc-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}
-        aria-label="Thanh điều hướng chính"
-      >
-        <div className="vc-sidebar-header">
-          <div className="ch-brand-block">
-            <span className="ch-brand-mark" aria-hidden="true">AI</span>
-            <div className="ch-brand-copy" style={{ minWidth: 0 }}>
-              <div className="ch-brand-name">MiniCopilotHub</div>
-              <div className="ch-brand-sub">Quản trị AI · API · Phân quyền</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="vc-sidebar-close"
-            onClick={() => setMobileNavOpen(false)}
-            aria-label="Đóng thanh điều hướng"
-          >
-            <CloseIcon size={17} />
-          </button>
-        </div>
-
-        <nav className="vc-sidebar-nav">
-          <div className="ch-sidebar-search-wrap">
-            <span className="ch-sidebar-search-ico"><SearchIcon size={14} /></span>
-            <input
-              type="search"
-              className="ch-sidebar-search"
-              value={navSearch}
-              onChange={(e) => setNavSearch(e.target.value)}
-              placeholder="Tìm nhanh mục quản trị..."
-              aria-label="Lọc nhanh menu"
-            />
-          </div>
-
-          {visibleGroups.map((group) => {
-            const isOpen = Boolean(navSearch.trim()) || openGroups[group.key] !== false;
-            return (
-              <div key={group.key} className="ch-nav-group">
-                <button
-                  type="button"
-                  className="ch-nav-group-btn"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenGroups((prev) => ({ ...prev, [group.key]: !isOpen }))}
-                >
-                  <span className="ch-nav-group-left">
-                    <span className="ch-nav-group-text">{group.label}</span>
-                  </span>
-                  <span className="ch-nav-group-chev">
-                    {isOpen ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
-                  </span>
-                </button>
-
-                {isOpen && group.items.map((item) => {
-                  const Icon = item.icon;
-                  let badge = null;
-                  if (item.key === 'registry' && summaryCounts.totalApis !== null) {
-                    badge = <span className="ch-nav-badge">{summaryCounts.totalApis}</span>;
-                  } else if (item.key === 'vault' && summaryCounts.activeKeys !== null) {
-                    badge = <span className="ch-nav-badge">{summaryCounts.activeKeys}</span>;
-                  } else if (item.key === 'monitor' && summaryCounts.openAlerts > 0) {
-                    badge = <span className="ch-nav-badge danger">{summaryCounts.openAlerts}</span>;
-                  }
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      className={`vc-nav-item ${route.navKey === item.key ? 'active' : ''}`}
-                      onClick={() => navigate(item.key)}
-                      title={item.label}
-                    >
-                      <span className="ch-nav-icon"><Icon size={17} /></span>
-                      <span className="ch-nav-label">{item.label}</span>
-                      {badge}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </nav>
-
-        <div className="ch-sidebar-footer">
-          <div className="ch-sidebar-footer-expanded">
-            <div className="ch-sidebar-status">
-              <span className="ch-status-dot" />
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 12 }}>Hệ sinh thái VinaCore</div>
-                <div style={{ fontSize: 11, color: '#64748b' }}>39 ứng dụng · Giám sát trực tiếp</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="vc-main-wrap">
-        <header className="vc-topbar">
-          <div className="vc-topbar-left">
-            <button
-              type="button"
-              className="vc-hamburger-btn"
-              onClick={() => setMobileNavOpen((v) => !v)}
-              aria-label="Mở menu điều hướng"
-              aria-expanded={mobileNavOpen}
-            >
-              <MenuIcon size={18} />
-            </button>
-            <button
-              type="button"
-              className="vc-sidebar-toggle-btn ch-desktop-toggle"
-              onClick={() => setSidebarCollapsed((c) => !c)}
-              title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-              aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-            >
-              {sidebarCollapsed ? <PanelLeftOpenIcon size={17} /> : <PanelLeftCloseIcon size={17} />}
-            </button>
-            <VinaAppSwitcherButton />
-            <div className="ch-topbar-crumb" aria-label="Vị trí hiện tại">
-              <span>{currentNav.groupLabel}</span>
-              <span>/</span>
-              <strong>{currentCrumbLabel}</strong>
-            </div>
-          </div>
-
-          <div className="vc-topbar-actions">
+      <VinaSkyTopbar
+        brandName="MiniCopilotHub"
+        brandMark="AI"
+        showAppSwitcher={true}
+        onBrandClick={() => navigate('dashboard')}
+        groups={skyGroups}
+        activeKey={route.navKey}
+        onNavigate={(it) => navigate(it.id)}
+        rightSlot={
+          <>
             <VinaNotifBell />
             <VinaLanguageSwitcher />
             <button
@@ -341,10 +221,19 @@ function AppShell() {
               <span className="ch-account-avatar">{avatarInitial}</span>
               <span className="ch-account-text">{userDisplay}</span>
             </button>
-          </div>
-        </header>
+          </>
+        }
+      />
 
-        <main className="vc-main-content">
+      <main className="vsky-main">
+        {(route.page === 'registry-detail' || route.page === 'alert-detail') && (
+          <div className="ch-detail-crumb" aria-label="Vị trí hiện tại">
+            <span>{currentNav.groupLabel}</span>
+            <span>/</span>
+            <strong>{currentCrumbLabel}</strong>
+          </div>
+        )}
+        <div className="vc-main-content ch-fullwidth-content">
           {activePage === 'dashboard' ? (
             <DashboardPage onNavigate={navigate} onToast={showToast} onSummaryLoaded={handleSummaryLoaded} />
           ) : null}
@@ -368,8 +257,8 @@ function AppShell() {
             />
           ) : null}
           {activePage === 'console' ? <ConsolePage onToast={showToast} /> : null}
-        </main>
-      </div>
+        </div>
+      </main>
 
       {/* Account Info Modal */}
       <Modal

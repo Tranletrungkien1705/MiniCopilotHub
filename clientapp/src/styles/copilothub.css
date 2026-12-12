@@ -8,7 +8,7 @@
   --ch-brand-hover: #005a30;
   --ch-brand-soft: #ecfdf5;
   --ch-brand-border: #a7f3d0;
-  --ch-bg: #f8fafc;
+  --ch-bg: #f3f6f5;
   --ch-surface: #ffffff;
   --ch-border: #e2e8f0;
   --ch-border-strong: #cbd5e1;
@@ -406,12 +406,27 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Main Content */
-.vc-main-content {
-  padding: 20px 24px 36px;
-  max-width: 1560px;
+/* Main Content (Full-Width 100% under VinaSkyTopbar) */
+.vc-main-content,
+.ch-fullwidth-content {
+  padding: 0;
+  max-width: 100%;
   width: 100%;
-  margin: 0 auto;
+  margin: 0;
+}
+
+.ch-detail-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ch-muted);
+  margin-bottom: 12px;
+}
+
+.ch-detail-crumb strong {
+  color: var(--ch-ink);
+  font-weight: 700;
 }
 
 /* Page Header */
@@ -1326,7 +1341,7 @@ body {
     display: none;
   }
   .vc-main-content {
-    padding: 14px 12px 28px;
+    padding: 0;
   }
   .ch-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
