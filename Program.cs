@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using MiniCopilotHub.Data;
@@ -124,7 +125,27 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // SEC-05 Global FallbackPolicy: mặc định yêu cầu xác thực cho mọi /api/* chưa gắn [AllowAnonymous]/[Authorize]
+    // (giữ nguyên các endpoint công khai /healthz, /sso-*, /api/auth/*, /api/v1/consent/*, /api/v1/copilot/*, /mcp/* và SPA).
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAssertion(ctx =>
+        {
+            if (ctx.User.Identity?.IsAuthenticated == true) return true;
+            var http = ctx.Resource as HttpContext
+                ?? (ctx.Resource as Microsoft.AspNetCore.Mvc.Filters.AuthorizationFilterContext)?.HttpContext;
+            if (http is null) return false;
+            var p = http.Request.Path;
+            if (!p.StartsWithSegments("/api")) return true;
+            return p.StartsWithSegments("/api/auth")
+                || p.StartsWithSegments("/api/v1/auth")
+                || p.StartsWithSegments("/api/v1/consent")
+                || p.StartsWithSegments("/api/v1/copilot")
+                || p.StartsWithSegments("/api/v1/mcp");
+        })
+        .Build();
+});
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
@@ -343,7 +364,7 @@ app.MapControllers();
 app.UseVinaCorePlatform("/api/v1/consent", "/api/v1/copilot");
 
 // SPA Fallback for client-side React Router routes
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html").AllowAnonymous();
 
 app.Run();
 

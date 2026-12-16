@@ -253,8 +253,10 @@ public sealed class CopilotHubStore : IAsyncDisposable
 
     private static async Task<long> CountAsync(DbConnection conn, string table, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(table) || !System.Text.RegularExpressions.Regex.IsMatch(table, "^[A-Za-z0-9_]+$"))
+            throw new ArgumentException("Invalid table identifier.", nameof(table));
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT COUNT(1) FROM \"{table}\";";
+        cmd.CommandText = string.Concat("SELECT COUNT(1) FROM \"", table, "\";");
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct));
     }
 
@@ -567,14 +569,13 @@ public sealed class CopilotHubStore : IAsyncDisposable
 
             var list = new List<ApiEndpointCitationDto>();
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = $"""
-                SELECT "Id","AppCode","HttpMethod","RouteTemplate","ControllerAction","DisplayName",
-                       "FunctionCitation","SourceReference","ParametersSchemaJson","SamplePayloadJson",
-                       "RequiredRoles","RiskLevel","RequiresConfirmation","Enabled","UpdatedAtUtc"
-                FROM "ApiEndpointCitations"
-                WHERE {string.Join(" AND ", where)}
-                ORDER BY "AppCode" ASC, "RouteTemplate" ASC, "HttpMethod" ASC;
-                """;
+            cmd.CommandText = string.Concat(
+                "SELECT \"Id\",\"AppCode\",\"HttpMethod\",\"RouteTemplate\",\"ControllerAction\",\"DisplayName\",",
+                "\"FunctionCitation\",\"SourceReference\",\"ParametersSchemaJson\",\"SamplePayloadJson\",",
+                "\"RequiredRoles\",\"RiskLevel\",\"RequiresConfirmation\",\"Enabled\",\"UpdatedAtUtc\" ",
+                "FROM \"ApiEndpointCitations\" ",
+                "WHERE ", string.Join(" AND ", where), " ",
+                "ORDER BY \"AppCode\" ASC, \"RouteTemplate\" ASC, \"HttpMethod\" ASC;");
             foreach (var (n, v) in prms) VinaDbUtil.AddParameter(cmd, n, v);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) list.Add(ReadEndpoint(r));
@@ -743,14 +744,13 @@ public sealed class CopilotHubStore : IAsyncDisposable
 
             var list = new List<ChatbotRbacPolicyDto>();
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = $"""
-                SELECT "Id","SubjectType","SubjectKey","DisplayName","AppScope","AllowedMethods",
-                       "AllowedApiPatterns","DeniedApiPatterns","DailyQuota","RequireConfirmForWrites",
-                       "IsSuspended","SuspendReason","UpdatedBy","UpdatedAtUtc"
-                FROM "ChatbotRbacPolicies"
-                WHERE {string.Join(" AND ", where)}
-                ORDER BY "SubjectType" ASC, "SubjectKey" ASC;
-                """;
+            cmd.CommandText = string.Concat(
+                "SELECT \"Id\",\"SubjectType\",\"SubjectKey\",\"DisplayName\",\"AppScope\",\"AllowedMethods\",",
+                "\"AllowedApiPatterns\",\"DeniedApiPatterns\",\"DailyQuota\",\"RequireConfirmForWrites\",",
+                "\"IsSuspended\",\"SuspendReason\",\"UpdatedBy\",\"UpdatedAtUtc\" ",
+                "FROM \"ChatbotRbacPolicies\" ",
+                "WHERE ", string.Join(" AND ", where), " ",
+                "ORDER BY \"SubjectType\" ASC, \"SubjectKey\" ASC;");
             foreach (var (n, v) in prms) VinaDbUtil.AddParameter(cmd, n, v);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct)) list.Add(ReadPolicy(r));
@@ -1084,14 +1084,13 @@ public sealed class CopilotHubStore : IAsyncDisposable
 
             var list = new List<UserBehaviorEventDto>();
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = $"""
-                SELECT "Id","UserEmail","UserRoles","TenantId","AppCode","PromptText","TargetApi",
-                       "HttpMethod","Outcome","RiskScore","AnomalyTag","LatencyMs","IpAddress","CreatedAtUtc"
-                FROM "UserBehaviorEvents"
-                WHERE {string.Join(" AND ", where)}
-                ORDER BY "CreatedAtUtc" DESC
-                LIMIT @lim;
-                """;
+            cmd.CommandText = string.Concat(
+                "SELECT \"Id\",\"UserEmail\",\"UserRoles\",\"TenantId\",\"AppCode\",\"PromptText\",\"TargetApi\",",
+                "\"HttpMethod\",\"Outcome\",\"RiskScore\",\"AnomalyTag\",\"LatencyMs\",\"IpAddress\",\"CreatedAtUtc\" ",
+                "FROM \"UserBehaviorEvents\" ",
+                "WHERE ", string.Join(" AND ", where), " ",
+                "ORDER BY \"CreatedAtUtc\" DESC ",
+                "LIMIT @lim;");
             foreach (var (n, v) in prms) VinaDbUtil.AddParameter(cmd, n, v);
             VinaDbUtil.AddParameter(cmd, "@lim", safeLimit);
             await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -1139,14 +1138,13 @@ public sealed class CopilotHubStore : IAsyncDisposable
 
             var list = new List<BehaviorAlertDto>();
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = $"""
-                SELECT "Id","Severity","RuleCode","UserEmail","AppCode","Title","Detail",
-                       "Status","ResolvedBy","ResolvedAtUtc","CreatedAtUtc"
-                FROM "BehaviorAlerts"
-                WHERE {where}
-                ORDER BY "CreatedAtUtc" DESC
-                LIMIT @lim;
-                """;
+            cmd.CommandText = string.Concat(
+                "SELECT \"Id\",\"Severity\",\"RuleCode\",\"UserEmail\",\"AppCode\",\"Title\",\"Detail\",",
+                "\"Status\",\"ResolvedBy\",\"ResolvedAtUtc\",\"CreatedAtUtc\" ",
+                "FROM \"BehaviorAlerts\" ",
+                "WHERE ", where, " ",
+                "ORDER BY \"CreatedAtUtc\" DESC ",
+                "LIMIT @lim;");
             if (where != "1 = 1") VinaDbUtil.AddParameter(cmd, "@st", status!.Trim());
             VinaDbUtil.AddParameter(cmd, "@lim", safeLimit);
             await using var r = await cmd.ExecuteReaderAsync(ct);
