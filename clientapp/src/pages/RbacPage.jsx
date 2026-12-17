@@ -446,20 +446,22 @@ export function RbacPage({ onToast }) {
               <form onSubmit={handleEvaluate} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, alignItems: 'end' }}>
                 <div className="ch-field">
                   <label className="ch-label">Tài khoản kiểm thử</label>
-                  <input
-                    className="ch-input"
-                    list="rbac-account-list"
+                  <select
+                    className="ch-select"
                     value={simForm.email}
                     onChange={(e) => {
                       const val = e.target.value;
                       const match = accounts.find((a) => a.email === val);
                       setSimForm((p) => ({ ...p, email: val, rolesText: match?.roles || p.rolesText }));
                     }}
-                    placeholder="staff@vinacore.vn"
-                  />
-                  <datalist id="rbac-account-list">
-                    {accounts.map((a) => <option key={a.email} value={a.email} />)}
-                  </datalist>
+                  >
+                    <option value="">-- Chọn tài khoản kiểm thử --</option>
+                    {accounts.map((a) => (
+                      <option key={a.email} value={a.email}>
+                        {a.fullName ? `${a.fullName} (${a.email})` : a.email}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="ch-field">
                   <label className="ch-label">Vai trò (phân cách dấu phẩy)</label>
