@@ -15,6 +15,42 @@
   ],
   "rewrites": [
     {
+      "source": "/healthz",
+      "destination": "/api/copilothub-hot"
+    },
+    {
+      "source": "/api/health",
+      "destination": "/api/copilothub-hot"
+    },
+    {
+      "source": "/api/v1/health",
+      "destination": "/api/copilothub-hot"
+    },
+    {
+      "source": "/api/auth/config",
+      "destination": "/api/copilothub-hot"
+    },
+    {
+      "source": "/api/v1/apps",
+      "destination": "/api/copilothub-hot"
+    },
+    {
+      "source": "/api/v1/citations",
+      "destination": "/api/copilothub-hot"
+    },
+    {
+      "source": "/api/v1/roles",
+      "destination": "/api/copilothub-hot"
+    },
+    {
+      "source": "/api/v1/dashboard",
+      "destination": "/api/copilothub-hot"
+    },
+    {
+      "source": "/api/v1/providers",
+      "destination": "/api/copilothub-hot"
+    },
+    {
       "source": "/api/auth/:path*",
       "destination": "https://minicopilothub.onrender.com/api/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minicopilothub.vercel.app"
     },
