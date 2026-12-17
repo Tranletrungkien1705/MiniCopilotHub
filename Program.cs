@@ -125,8 +125,11 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
+builder.Services.AddSingleton<IAuthorizationHandler, McpTokenAuthorizationHandler>();
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, McpAuthorizationMiddlewareResultHandler>();
 builder.Services.AddAuthorization(options =>
 {
+    options.AddPolicy("McpTokenAccess", policy => policy.AddRequirements(new McpTokenRequirement()));
     // SEC-05 Global FallbackPolicy: mặc định yêu cầu xác thực cho mọi /api/* chưa gắn [AllowAnonymous]/[Authorize]
     // (giữ nguyên các endpoint công khai /healthz, /sso-*, /api/auth/*, /api/v1/consent/*, /api/v1/copilot/*, /mcp/* và SPA).
     options.FallbackPolicy = new AuthorizationPolicyBuilder()

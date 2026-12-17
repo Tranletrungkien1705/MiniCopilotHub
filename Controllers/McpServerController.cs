@@ -13,7 +13,6 @@ using VinaCore.Core.Security;
 namespace MiniCopilotHub.Controllers;
 
 [ApiController]
-[AllowAnonymous]
 public sealed partial class McpServerController(
     CopilotHubStore store,
     McpTokenService tokenService,
@@ -26,20 +25,7 @@ public sealed partial class McpServerController(
     private static readonly VinaCopilotEthicalGuard EthicalGuard = new();
     private static readonly string[] SensitiveRouteKeywords = ["payroll", "vault", "roles", "delete", "lock", "suspend", "finalize", "approve"];
 
-    private string? ExtractMcpToken()
-    {
-        var authHeader = Request.Headers.Authorization.FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-        {
-            var bearer = authHeader["Bearer ".Length..].Trim();
-            if (!string.IsNullOrWhiteSpace(bearer)) return bearer;
-        }
-        var headerToken = Request.Headers["X-Mcp-Token"].FirstOrDefault()?.Trim();
-        if (!string.IsNullOrWhiteSpace(headerToken)) return headerToken;
-
-        var queryToken = Request.Query["token"].FirstOrDefault()?.Trim();
-        return string.IsNullOrWhiteSpace(queryToken) ? null : queryToken;
-    }
+    private string? ExtractMcpToken() => McpTokenService.ExtractMcpToken(Request);
 
     private string ResolveOrigin()
     {
@@ -146,6 +132,7 @@ public sealed partial class McpServerController(
 
     [HttpGet("/mcp/info")]
     [HttpGet("/api/v1/mcp/info")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetInfo(CancellationToken ct)
     {
         var rawToken = ExtractMcpToken();
@@ -212,13 +199,16 @@ public sealed partial class McpServerController(
 
     [HttpPost("/mcp")]
     [HttpPost("/api/v1/mcp")]
+    [Authorize(Policy = "McpTokenAccess")]
     public async Task<IActionResult> HandleJsonRpc(CancellationToken ct)
     {
-        var rawToken = ExtractMcpToken();
         var clientIp = HubAuthService.ExtractClientIp(HttpContext);
         var reqPath = Request.Path.Value ?? "/mcp";
 
-        var validation = await tokenService.ValidateTokenAsync(rawToken, clientIp, reqPath, ct);
+        var validation = HttpContext.Items.TryGetValue(McpTokenAuthConstants.ValidationItemKey, out var cached)
+            && cached is McpTokenValidationResult cachedResult
+            ? cachedResult
+            : await tokenService.ValidateTokenAsync(ExtractMcpToken(), clientIp, reqPath, ct);
         if (!validation.IsValid || validation.Token is null)
         {
             return StatusCode(validation.HttpStatusCode, new

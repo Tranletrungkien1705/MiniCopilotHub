@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
+using Microsoft.AspNetCore.Mvc.Filters;
 using MiniCopilotHub.Data;
 using MiniCopilotHub.Models;
 
@@ -528,6 +531,21 @@ public sealed class McpTokenService(
     public Task<McpAccessTokenRecord?> RecordToolCallUsageAsync(string tokenId, CancellationToken ct = default) =>
         store.IncrementMcpTokenUsageAsync(tokenId, DateTimeOffset.UtcNow, ct);
 
+    public static string? ExtractMcpToken(HttpRequest request)
+    {
+        var authHeader = request.Headers.Authorization.FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(authHeader) && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            var bearer = authHeader["Bearer ".Length..].Trim();
+            if (!string.IsNullOrWhiteSpace(bearer)) return bearer;
+        }
+        var headerToken = request.Headers["X-Mcp-Token"].FirstOrDefault()?.Trim();
+        if (!string.IsNullOrWhiteSpace(headerToken)) return headerToken;
+
+        var queryToken = request.Query["token"].FirstOrDefault()?.Trim();
+        return string.IsNullOrWhiteSpace(queryToken) ? null : queryToken;
+    }
+
     private Task LogDeniedAttemptAsync(
         string userEmail,
         string roles,
@@ -550,4 +568,82 @@ public sealed class McpTokenService(
             AnomalyTag: anomalyTag,
             LatencyMs: 3,
             IpAddress: clientIp), clientIp, ct);
+}
+
+public static class McpTokenAuthConstants
+{
+    public const string ValidationItemKey = "McpTokenValidationResult";
+}
+
+public sealed class McpTokenRequirement : IAuthorizationRequirement;
+
+public sealed class McpTokenAuthorizationHandler(McpTokenService tokenService)
+    : AuthorizationHandler<McpTokenRequirement>
+{
+    protected override async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        McpTokenRequirement requirement)
+    {
+        var http = context.Resource as HttpContext
+            ?? (context.Resource as AuthorizationFilterContext)?.HttpContext;
+        if (http is null)
+        {
+            context.Fail(new AuthorizationFailureReason(this, "MCP_HTTP_CONTEXT_MISSING"));
+            return;
+        }
+
+        var rawToken = McpTokenService.ExtractMcpToken(http.Request);
+        var clientIp = HubAuthService.ExtractClientIp(http);
+        var reqPath = http.Request.Path.Value ?? "/mcp";
+
+        var validation = await tokenService.ValidateTokenAsync(rawToken, clientIp, reqPath, http.RequestAborted);
+        http.Items[McpTokenAuthConstants.ValidationItemKey] = validation;
+
+        if (validation.IsValid && validation.Token is not null)
+        {
+            context.Succeed(requirement);
+        }
+        else
+        {
+            context.Fail(new AuthorizationFailureReason(this, validation.ErrorCode ?? "MCP_TOKEN_INVALID"));
+        }
+    }
+}
+
+public sealed class McpAuthorizationMiddlewareResultHandler : IAuthorizationMiddlewareResultHandler
+{
+    private readonly AuthorizationMiddlewareResultHandler _defaultHandler = new();
+
+    public async Task HandleAsync(
+        RequestDelegate next,
+        HttpContext context,
+        AuthorizationPolicy policy,
+        PolicyAuthorizationResult authorizeResult)
+    {
+        if (!authorizeResult.Succeeded &&
+            context.Items.TryGetValue(McpTokenAuthConstants.ValidationItemKey, out var obj) &&
+            obj is McpTokenValidationResult validation)
+        {
+            context.Response.StatusCode = validation.HttpStatusCode;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                jsonrpc = "2.0",
+                id = (object?)null,
+                error = new
+                {
+                    code = validation.HttpStatusCode == StatusCodes.Status429TooManyRequests ? -32029 : -32001,
+                    message = validation.ErrorMessage,
+                    data = new
+                    {
+                        errorCode = validation.ErrorCode,
+                        status = validation.Token is null ? "Invalid" : McpTokenService.ComputeStatus(validation.Token)
+                    }
+                },
+                errorCode = validation.ErrorCode
+            }, context.RequestAborted);
+            return;
+        }
+
+        await _defaultHandler.HandleAsync(next, context, policy, authorizeResult);
+    }
 }

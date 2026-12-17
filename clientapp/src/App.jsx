@@ -161,7 +161,10 @@ function AppShell() {
         window.location.assign(res.ssoLogoutUrl);
         return;
       }
-    } catch {}
+    } catch (err) {
+      console.warn('Đăng xuất phiên làm việc gặp lỗi:', err);
+      showToast('Không thể kết nối máy chủ đăng xuất, đã đóng phiên cục bộ.', 'error');
+    }
     setSession({ ...DEFAULT_SESSION, authenticated: false, checked: true });
     setAccountModalOpen(false);
     showToast('Đã đăng xuất khỏi phiên làm việc.', 'info');
