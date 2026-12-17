@@ -29,7 +29,7 @@ function renderFormattedText(text) {
   });
 }
 
-export function ConsolePage({ onToast }) {
+export function ConsolePage({ session, onToast }) {
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
@@ -47,6 +47,11 @@ export function ConsolePage({ onToast }) {
   const endRef = useRef(null);
 
   const loadAuthorizedApis = useCallback(async () => {
+    if (!session?.authenticated) {
+      setAuthorizedApis([]);
+      setLoadingApis(false);
+      return;
+    }
     setLoadingApis(true);
     try {
       const data = await api.copilotApis();
@@ -57,7 +62,7 @@ export function ConsolePage({ onToast }) {
     } finally {
       setLoadingApis(false);
     }
-  }, []);
+  }, [session?.authenticated]);
 
   useEffect(() => {
     loadAuthorizedApis();
@@ -70,6 +75,19 @@ export function ConsolePage({ onToast }) {
   const sendMessage = async (promptText) => {
     const text = (promptText ?? input).trim();
     if (!text || busy) return;
+    if (!session?.authenticated) {
+      setMessages((prev) => [
+        ...prev,
+        { id: `u-${Date.now()}`, role: 'user', content: text },
+        {
+          id: `auth-${Date.now()}`,
+          role: 'assistant',
+          content: 'Vui lòng **đăng nhập tập trung MiniSSO** ở góc phải trên để AI Copilot truy xuất kho API & thực thi lệnh điều hành.',
+        }
+      ]);
+      onToast?.('Cần đăng nhập MiniSSO để sử dụng AI Copilot.', 'warn');
+      return;
+    }
 
     setInput('');
     setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', content: text }]);

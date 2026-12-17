@@ -256,7 +256,7 @@ function AppShell() {
               onToast={showToast}
             />
           ) : null}
-          {activePage === 'console' ? <ConsolePage onToast={showToast} /> : null}
+          {activePage === 'console' ? <ConsolePage session={session} onToast={showToast} /> : null}
         </div>
       </main>
 
