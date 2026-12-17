@@ -15,24 +15,28 @@
   ],
   "rewrites": [
     {
+      "source": "/api/auth/:path*",
+      "destination": "https://minicopilothub.onrender.com/api/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minicopilothub.vercel.app"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://minicopilothub.onrender.com/api/:path*"
     },
     {
       "source": "/sso-signin",
-      "destination": "https://minicopilothub.onrender.com/sso-signin"
+      "destination": "https://minicopilothub.onrender.com/sso-signin?vcOrigin=https%3A%2F%2Fvinacore-minicopilothub.vercel.app"
     },
     {
       "source": "/sso-handoff",
-      "destination": "https://minicopilothub.onrender.com/sso-handoff"
+      "destination": "https://minicopilothub.onrender.com/sso-handoff?vcOrigin=https%3A%2F%2Fvinacore-minicopilothub.vercel.app"
     },
     {
       "source": "/auth/:path*",
-      "destination": "https://minicopilothub.onrender.com/auth/:path*"
+      "destination": "https://minicopilothub.onrender.com/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minicopilothub.vercel.app"
     },
     {
       "source": "/oauth/:path*",
-      "destination": "https://minicopilothub.onrender.com/oauth/:path*"
+      "destination": "https://minicopilothub.onrender.com/oauth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minicopilothub.vercel.app"
     },
     {
       "source": "/connect/:path*",
