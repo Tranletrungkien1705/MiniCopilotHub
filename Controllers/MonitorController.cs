@@ -17,7 +17,7 @@ public sealed class MonitorController(
     private const string ExcelMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     [HttpGet("events")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,SuperAdmin,Manager,Auditor")]
     public async Task<IActionResult> ListEvents(
         [FromQuery] string? userEmail,
         [FromQuery] string? appCode,
@@ -45,7 +45,7 @@ public sealed class MonitorController(
     }
 
     [HttpGet("alerts")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,SuperAdmin,Manager,Auditor")]
     public async Task<IActionResult> ListAlerts([FromQuery] string? status, [FromQuery] int limit = 100, CancellationToken ct = default)
     {
         var alerts = await store.ListAlertsAsync(status, limit, ct);
@@ -84,18 +84,28 @@ public sealed class MonitorController(
     }
 
     [HttpGet("export/pdf")]
-    [AllowAnonymous]
-    public async Task<IActionResult> ExportPdf(CancellationToken ct)
+    [Authorize(Roles = "Admin,SuperAdmin,Manager,Auditor")]
+    public async Task<IActionResult> ExportPdf(
+        [FromQuery] string? userEmail,
+        [FromQuery] string? appCode,
+        [FromQuery] string? outcome,
+        [FromQuery] int? minRisk,
+        CancellationToken ct = default)
     {
-        var bytes = await monitor.ExportAuditPdfAsync(ct);
+        var bytes = await monitor.ExportAuditPdfAsync(userEmail, appCode, outcome, minRisk, ct);
         return File(bytes, PdfMime, $"MiniCopilotHub-AuditReport-{DateTime.UtcNow.AddHours(7):yyyyMMdd}.pdf");
     }
 
     [HttpGet("export/xlsx")]
-    [AllowAnonymous]
-    public async Task<IActionResult> ExportExcel(CancellationToken ct)
+    [Authorize(Roles = "Admin,SuperAdmin,Manager,Auditor")]
+    public async Task<IActionResult> ExportExcel(
+        [FromQuery] string? userEmail,
+        [FromQuery] string? appCode,
+        [FromQuery] string? outcome,
+        [FromQuery] int? minRisk,
+        CancellationToken ct = default)
     {
-        var bytes = await monitor.ExportAuditExcelAsync(ct);
+        var bytes = await monitor.ExportAuditExcelAsync(userEmail, appCode, outcome, minRisk, ct);
         return File(bytes, ExcelMime, $"MiniCopilotHub-AuditReport-{DateTime.UtcNow.AddHours(7):yyyyMMdd}.xlsx");
     }
 }

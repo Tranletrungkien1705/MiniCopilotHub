@@ -724,10 +724,10 @@ public sealed class CopilotHubStore : IAsyncDisposable
 
     // ==================== RBAC POLICIES & ACCOUNTS & HISTORY ====================
 
-    public async Task<IReadOnlyList<ChatbotRbacPolicyDto>> ListPoliciesAsync(string? q = null, string? subjectType = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ChatbotRbacPolicyDto>> ListPoliciesAsync(string? q = null, string? subjectType = null, string? appCode = null, CancellationToken ct = default)
     {
         await EnsureSchemaAndSeedAsync(ct);
-        return await _pool.ExecuteAsync(async conn =>
+        var list = await _pool.ExecuteAsync(async conn =>
         {
             var where = new List<string> { "1 = 1" };
             var prms = new List<(string, object?)>();
@@ -742,7 +742,7 @@ public sealed class CopilotHubStore : IAsyncDisposable
                 prms.Add(("@q", $"%{q.Trim().ToLowerInvariant()}%"));
             }
 
-            var list = new List<ChatbotRbacPolicyDto>();
+            var items = new List<ChatbotRbacPolicyDto>();
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = string.Concat(
                 "SELECT \"Id\",\"SubjectType\",\"SubjectKey\",\"DisplayName\",\"AppScope\",\"AllowedMethods\",",
@@ -753,9 +753,25 @@ public sealed class CopilotHubStore : IAsyncDisposable
                 "ORDER BY \"SubjectType\" ASC, \"SubjectKey\" ASC;");
             foreach (var (n, v) in prms) VinaDbUtil.AddParameter(cmd, n, v);
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct)) list.Add(ReadPolicy(r));
-            return list;
+            while (await r.ReadAsync(ct)) items.Add(ReadPolicy(r));
+            return items;
         }, ct);
+
+        if (!string.IsNullOrWhiteSpace(appCode) && !appCode.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            var target = appCode.Trim();
+            list = list.Where(p => MatchesAppScope(p.AppScope, target)).ToList();
+        }
+
+        return list;
+    }
+
+    private static bool MatchesAppScope(string? appScope, string targetAppCode)
+    {
+        var raw = (appScope ?? "*").Trim();
+        if (string.IsNullOrEmpty(raw) || raw == "*") return true;
+        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(item => item == "*" || item.Equals(targetAppCode, StringComparison.OrdinalIgnoreCase));
     }
 
     public async Task<ChatbotRbacPolicyDto?> GetPolicyByIdAsync(string id, CancellationToken ct = default)

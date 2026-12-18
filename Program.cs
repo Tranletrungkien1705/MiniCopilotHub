@@ -78,7 +78,9 @@ builder.Services.AddAuthentication(options =>
 {
     options.ForwardDefaultSelector = ctx =>
     {
-        if (!string.IsNullOrWhiteSpace(ctx.Request.Headers[HubAuthService.DemoUserHeader].FirstOrDefault()))
+        var hubAuth = ctx.RequestServices.GetRequiredService<HubAuthService>();
+        if (hubAuth.IsDemoHeaderAuthEnabled &&
+            !string.IsNullOrWhiteSpace(ctx.Request.Headers[HubAuthService.DemoUserHeader].FirstOrDefault()))
         {
             return "HubLocal";
         }

@@ -9,6 +9,17 @@ import {
 } from '../components/Icons.jsx';
 import { OutcomeBadge, RiskScoreBar, SeverityBadge, formatDateTime } from '../components/DetailDrawer.jsx';
 
+function matchesAppScope(scope, appCode) {
+  if (!appCode) return true;
+  const raw = String(scope || '*').trim();
+  if (!raw || raw === '*') return true;
+  const target = String(appCode).trim().toLowerCase();
+  return raw.split(',').some((s) => {
+    const item = s.trim().toLowerCase();
+    return item === '*' || item === target;
+  });
+}
+
 export function AlertDetailPage({ alertId, onNavigatePath, onToast }) {
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
@@ -41,7 +52,7 @@ export function AlertDetailPage({ alertId, onNavigatePath, onToast }) {
         );
         setUserEvents(evList);
         setAccounts(toList(accRes));
-        setPolicies(toList(polRes));
+        setPolicies(toList(polRes).filter((p) => matchesAppScope(p.appScope, found.appCode)));
       }
     } catch (err) {
       onToast?.(err.message || 'Không tải được chi tiết cảnh báo.', 'error');

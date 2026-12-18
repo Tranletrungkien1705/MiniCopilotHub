@@ -553,9 +553,12 @@ public sealed class CopilotHubTests
     public async Task Monitor_ExportPdf_ReturnsValidVietnamesePdfBytes()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var anon = factory.CreateClient();
+        var unauthResp = await anon.GetAsync("/api/v1/monitor/export/pdf");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthResp.StatusCode);
 
-        var resp = await client.GetAsync("/api/v1/monitor/export/pdf");
+        var admin = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
+        var resp = await admin.GetAsync("/api/v1/monitor/export/pdf?appCode=MiniHR&minRisk=10");
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         Assert.Equal("application/pdf", resp.Content.Headers.ContentType?.MediaType);
 
@@ -569,9 +572,12 @@ public sealed class CopilotHubTests
     public async Task Monitor_ExportExcel_ReturnsValidMultiSheetXlsxWorkbook()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var anon = factory.CreateClient();
+        var unauthResp = await anon.GetAsync("/api/v1/monitor/export/xlsx");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthResp.StatusCode);
 
-        var resp = await client.GetAsync("/api/v1/monitor/export/xlsx");
+        var admin = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
+        var resp = await admin.GetAsync("/api/v1/monitor/export/xlsx?appCode=MiniHR");
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", resp.Content.Headers.ContentType?.MediaType);
 
@@ -582,6 +588,19 @@ public sealed class CopilotHubTests
         Assert.True(wb.Worksheets.Contains("HanhViNguoiDung"));
         Assert.True(wb.Worksheets.Contains("CanhBaoBatThuong"));
         Assert.True(wb.Worksheets.Contains("LichSuPhanQuyen"));
+    }
+
+    [Fact]
+    public async Task DemoHeaderAuth_IsRejectedInProduction()
+    {
+        using var factory = new CopilotHubWebFactory();
+        using var prodFactory = factory.WithWebHostBuilder(b => b.UseEnvironment("Production"));
+        var spoofed = prodFactory.CreateClient();
+        spoofed.DefaultRequestHeaders.Add(HubAuthService.DemoUserHeader, "admin@vinacore.vn");
+        spoofed.DefaultRequestHeaders.Add(HubAuthService.DemoRoleHeader, "SuperAdmin");
+
+        var resp = await spoofed.GetAsync("/api/v1/monitor/events");
+        Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
     }
 
     [Fact]
@@ -680,7 +699,8 @@ public sealed class CopilotHubTests
         Assert.Equal("RBAC_DENIED", doc.RootElement.GetProperty("entityCode").GetString());
 
         // Event recorded in monitor
-        var events = await staff.GetFromJsonAsync<List<UserBehaviorEventDto>>("/api/v1/monitor/events?userEmail=staff@vinacore.vn&outcome=BlockedByRbac", JsonOpts);
+        var admin = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
+        var events = await admin.GetFromJsonAsync<List<UserBehaviorEventDto>>("/api/v1/monitor/events?userEmail=staff@vinacore.vn&outcome=BlockedByRbac", JsonOpts);
         Assert.Contains(events!, e => e.TargetApi.Contains("payroll", StringComparison.OrdinalIgnoreCase));
     }
 

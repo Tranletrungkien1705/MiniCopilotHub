@@ -15,9 +15,13 @@ public sealed class RbacController(
 {
     [HttpGet("policies")]
     [AllowAnonymous]
-    public async Task<IActionResult> ListPolicies([FromQuery] string? q, [FromQuery] string? subjectType, CancellationToken ct)
+    public async Task<IActionResult> ListPolicies(
+        [FromQuery] string? q,
+        [FromQuery] string? subjectType,
+        [FromQuery] string? appCode,
+        CancellationToken ct)
     {
-        var policies = await store.ListPoliciesAsync(q, subjectType, ct);
+        var policies = await store.ListPoliciesAsync(q, subjectType, appCode, ct);
         return Ok(policies);
     }
 

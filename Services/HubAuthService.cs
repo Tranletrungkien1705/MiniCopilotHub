@@ -28,14 +28,23 @@ public sealed class HubAuthService
     ]);
 
     private readonly byte[] _hmacKey;
+    private readonly bool _enableDemoHeaderAuth;
 
-    public HubAuthService(IConfiguration config)
+    public HubAuthService(IConfiguration config, IHostEnvironment env)
     {
         var secret = Environment.GetEnvironmentVariable("COPILOTHUB_AUTH_SECRET")
             ?? config["CopilotHub:AuthSecret"]
             ?? "VinaCore-MiniCopilotHub-Ephemeral-2026-Key";
         _hmacKey = SHA256.HashData(Encoding.UTF8.GetBytes(secret));
+
+        var explicitFlag = Environment.GetEnvironmentVariable("ENABLE_DEMO_HEADER_AUTH")
+            ?? config["CopilotHub:EnableDemoHeaderAuth"];
+        _enableDemoHeaderAuth = !string.IsNullOrWhiteSpace(explicitFlag)
+            ? string.Equals(explicitFlag.Trim(), "true", StringComparison.OrdinalIgnoreCase)
+            : env.IsDevelopment();
     }
+
+    public bool IsDemoHeaderAuthEnabled => _enableDemoHeaderAuth;
 
     public VinaGlobalAdminSeed? AuthenticateGlobalAdmin(string? email, string? password) =>
         GlobalAdmins.Authenticate(email, password);
@@ -127,6 +136,11 @@ public sealed class HubAuthService
 
     public ClaimsPrincipal? TryBuildDemoHeaderPrincipal(HttpContext http, string schemeName = "HubLocal")
     {
+        if (!_enableDemoHeaderAuth)
+        {
+            return null;
+        }
+
         var demoUser = http.Request.Headers[DemoUserHeader].FirstOrDefault()?.Trim();
         if (string.IsNullOrWhiteSpace(demoUser))
         {

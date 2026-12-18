@@ -288,10 +288,32 @@ public sealed class BehaviorMonitorService(CopilotHubStore store)
         return saved;
     }
 
-    public async Task<byte[]> ExportAuditPdfAsync(CancellationToken ct = default)
+    public async Task<byte[]> ExportAuditPdfAsync(
+        string? userEmail = null,
+        string? appCode = null,
+        string? outcome = null,
+        int? minRisk = null,
+        CancellationToken ct = default)
     {
         var summary = await store.GetDashboardSummaryAsync(ct);
-        var events = await store.ListBehaviorEventsAsync(limit: 200, ct: ct);
+        var events = await store.ListBehaviorEventsAsync(userEmail, appCode, outcome, minRisk, limit: 200, ct: ct);
+
+        var filterParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(userEmail)) filterParts.Add($"Email={userEmail.Trim()}");
+        if (!string.IsNullOrWhiteSpace(appCode)) filterParts.Add($"App={appCode.Trim()}");
+        if (!string.IsNullOrWhiteSpace(outcome)) filterParts.Add($"Outcome={outcome.Trim()}");
+        if (minRisk.HasValue && minRisk.Value > 0) filterParts.Add($"MinRisk>={minRisk.Value}");
+
+        var metaLines = new List<string>
+        {
+            $"Thời điểm xuất: {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm} (GMT+7)",
+            $"Tổng số ứng dụng: {summary.TotalApps} · Tổng số API có trích dẫn: {summary.TotalApis}",
+            $"Cảnh báo mở: {summary.OpenAlerts} · Tài khoản bị khóa Chatbot: {summary.SuspendedUsers}"
+        };
+        if (filterParts.Count > 0)
+        {
+            metaLines.Add($"Bộ lọc áp dụng: {string.Join(" · ", filterParts)} ({events.Count} bản ghi)");
+        }
 
         var req = new VinaPdfDocumentRequest
         {
@@ -300,12 +322,7 @@ public sealed class BehaviorMonitorService(CopilotHubStore store)
             SystemName = "MiniCopilotHub · VinaCore Platform",
             DocumentCode = $"MCH-AUDIT-{DateTime.UtcNow.AddHours(7):yyyyMMdd}",
             Landscape = true,
-            MetaLines =
-            [
-                $"Thời điểm xuất: {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm} (GMT+7)",
-                $"Tổng số ứng dụng: {summary.TotalApps} · Tổng số API có trích dẫn: {summary.TotalApis}",
-                $"Cảnh báo mở: {summary.OpenAlerts} · Tài khoản bị khóa Chatbot: {summary.SuspendedUsers}"
-            ],
+            MetaLines = metaLines,
             Kpis =
             [
                 new("Sự kiện 24h", summary.Events24h.ToString("N0")),
@@ -344,10 +361,25 @@ public sealed class BehaviorMonitorService(CopilotHubStore store)
         return VinaPdfWriter.Generate(req);
     }
 
-    public async Task<byte[]> ExportAuditExcelAsync(CancellationToken ct = default)
+    public async Task<byte[]> ExportAuditExcelAsync(
+        string? userEmail = null,
+        string? appCode = null,
+        string? outcome = null,
+        int? minRisk = null,
+        CancellationToken ct = default)
     {
-        var events = await store.ListBehaviorEventsAsync(limit: 500, ct: ct);
+        var events = await store.ListBehaviorEventsAsync(userEmail, appCode, outcome, minRisk, limit: 500, ct: ct);
         var alerts = await store.ListAlertsAsync(limit: 200, ct: ct);
+        if (!string.IsNullOrWhiteSpace(userEmail))
+        {
+            var emailNeedle = userEmail.Trim();
+            alerts = alerts.Where(a => a.UserEmail.Contains(emailNeedle, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        if (!string.IsNullOrWhiteSpace(appCode) && !appCode.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            var appTarget = appCode.Trim();
+            alerts = alerts.Where(a => a.AppCode.Equals(appTarget, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
         var history = await store.ListRbacHistoryAsync(limit: 200, ct: ct);
 
         var sheetEvents = new VinaExcelSheet(
