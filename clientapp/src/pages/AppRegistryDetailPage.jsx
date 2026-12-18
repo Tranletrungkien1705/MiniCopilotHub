@@ -81,9 +81,18 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
       const epList = toList(epRes).filter(
         (e) => String(e.appCode || '').toLowerCase() === String(appCode).toLowerCase()
       );
+      const matchesAppScope = (scope) => {
+        const raw = String(scope || '*').trim();
+        if (!raw || raw === '*') return true;
+        const target = String(appCode || '').toLowerCase();
+        return raw.split(',').some((s) => {
+          const item = s.trim().toLowerCase();
+          return item === '*' || item === target;
+        });
+      };
       setAppInfo(foundApp);
       setEndpoints(epList);
-      setPolicies(toList(polRes).filter((p) => !p.appCode || String(p.appCode).toLowerCase() === String(appCode).toLowerCase()));
+      setPolicies(toList(polRes).filter((p) => matchesAppScope(p.appScope)));
       setEvents(toList(evRes).filter((ev) => !ev.appCode || String(ev.appCode).toLowerCase() === String(appCode).toLowerCase()));
 
       if (epList.length > 0) {
@@ -233,8 +242,27 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
 
   const handleCreatePolicy = async (e) => {
     e.preventDefault();
+    const roleKey = String(newPolicy.roleName || '').trim();
+    const pattern = String(newPolicy.routePattern || '/api/v1/*').trim() || '/api/v1/*';
+    const isDeny = String(newPolicy.effect || 'Allow').toLowerCase() === 'deny';
+    if (!roleKey) {
+      onToast?.('Vui lòng nhập vai trò (Role).', 'error');
+      return;
+    }
     try {
-      await api.createRbacPolicy({ ...newPolicy, appCode });
+      await api.createRbacPolicy({
+        subjectType: 'Role',
+        subjectKey: roleKey,
+        displayName: String(newPolicy.description || '').trim() || `${roleKey} — ${isDeny ? 'Chặn' : 'Cho phép'} ${appCode} (${pattern})`,
+        appScope: appCode,
+        allowedMethods: String(newPolicy.httpMethods || 'GET,POST').trim() || 'GET',
+        allowedApiPatterns: isDeny ? '' : pattern,
+        deniedApiPatterns: isDeny ? pattern : '',
+        dailyQuota: 200,
+        requireConfirmForWrites: Boolean(newPolicy.requireConfirmation),
+        isSuspended: false,
+        suspendReason: ''
+      });
       onToast?.(`Đã thêm chính sách RBAC cho ${appCode}.`, 'success');
       setNewPolicy({ roleName: 'Manager', routePattern: '/api/v1/*', httpMethods: 'GET,POST', effect: 'Allow', requireConfirmation: false, description: '' });
       await loadAll();
@@ -244,7 +272,8 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
   };
 
   const handleDeletePolicy = async (pol) => {
-    if (!window.confirm(`Xóa chính sách RBAC "${pol.roleName} — ${pol.routePattern}"?`)) return;
+    const label = pol.displayName || `${pol.subjectKey || 'Role'} — ${pol.allowedApiPatterns || pol.deniedApiPatterns || '*'}`;
+    if (!window.confirm(`Xóa chính sách RBAC "${label}"?`)) return;
     try {
       await api.deleteRbacPolicy(pol.id);
       onToast?.('Đã xóa chính sách RBAC.', 'success');
@@ -667,23 +696,30 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
                   </tr>
                 </thead>
                 <tbody>
-                  {policies.map((p) => (
-                    <tr key={p.id}>
-                      <td><strong>{p.roleName || p.role}</strong></td>
-                      <td><span className="ch-badge ch-badge-slate">{p.appCode || '*'}</span></td>
-                      <td><span className="ch-code">{p.routePattern || p.apiPattern || '*'}</span></td>
-                      <td className="mono">{p.httpMethods || p.allowedMethods || '*'}</td>
-                      <td>
-                        <span className={`ch-badge ${String(p.effect || 'Allow').toLowerCase() === 'deny' ? 'ch-badge-red' : 'ch-badge-green'}`}>
-                          {p.effect || 'Allow'}
-                        </span>
-                      </td>
-                      <td>{p.requireConfirmation ? 'Bắt buộc' : 'Không'}</td>
-                      <td>
-                        <button type="button" className="ch-btn ch-btn-xs ch-btn-danger" onClick={() => handleDeletePolicy(p)}>Xóa</button>
-                      </td>
-                    </tr>
-                  ))}
+                  {policies.map((p) => {
+                    const isDenyOnly = Boolean(p.deniedApiPatterns && !p.allowedApiPatterns);
+                    return (
+                      <tr key={p.id}>
+                        <td><strong>{p.subjectKey || '—'}</strong></td>
+                        <td><span className="ch-badge ch-badge-slate">{p.appScope || '*'}</span></td>
+                        <td>
+                          {p.allowedApiPatterns ? <div className="ch-code" style={{ color: '#00703c' }}>Cho phép: {p.allowedApiPatterns}</div> : null}
+                          {p.deniedApiPatterns ? <div className="ch-code" style={{ color: '#dc2626', marginTop: p.allowedApiPatterns ? 4 : 0 }}>Chặn: {p.deniedApiPatterns}</div> : null}
+                          {!p.allowedApiPatterns && !p.deniedApiPatterns ? <span className="ch-code">*</span> : null}
+                        </td>
+                        <td className="mono">{p.allowedMethods || '*'}</td>
+                        <td>
+                          <span className={`ch-badge ${p.isSuspended || isDenyOnly ? 'ch-badge-red' : 'ch-badge-green'}`}>
+                            {p.isSuspended ? 'Đình chỉ' : isDenyOnly ? 'Deny' : 'Allow'}
+                          </span>
+                        </td>
+                        <td>{p.requireConfirmForWrites ? 'Bắt buộc' : 'Không'}</td>
+                        <td>
+                          <button type="button" className="ch-btn ch-btn-xs ch-btn-danger" onClick={() => handleDeletePolicy(p)}>Xóa</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {policies.length === 0 && (
                     <tr><td colSpan={7} className="ch-empty">Chưa có chính sách RBAC riêng cho {appCode}.</td></tr>
                   )}

@@ -352,7 +352,7 @@ export function AlertDetailPage({ alertId, onNavigatePath, onToast }) {
                 <div className="ch-kv-row"><span className="ch-kv-key">Email</span><span className="ch-kv-val mono">{matchedAccount.email || matchedAccount.userEmail}</span></div>
                 <div className="ch-kv-row"><span className="ch-kv-key">Họ tên</span><span className="ch-kv-val">{matchedAccount.fullName || '—'}</span></div>
                 <div className="ch-kv-row"><span className="ch-kv-key">Vai trò Chatbot</span><span className="ch-kv-val">{matchedAccount.roles || matchedAccount.roleName || '—'}</span></div>
-                <div className="ch-kv-row"><span className="ch-kv-key">Trạng thái</span><span className="ch-kv-val">{matchedAccount.isSuspended ? <span className="ch-badge ch-badge-red">Đã tạm khóa</span> : <span className="ch-badge ch-badge-green">Đang hoạt động</span>}</span></div>
+                <div className="ch-kv-row"><span className="ch-kv-key">Trạng thái</span><span className="ch-kv-val">{matchedAccount.isChatbotSuspended ? <span className="ch-badge ch-badge-red">Đã tạm khóa</span> : <span className="ch-badge ch-badge-green">Đang hoạt động</span>}</span></div>
               </div>
             ) : (
               <div className="ch-hint" style={{ marginBottom: 14 }}>Tài khoản chưa có cấu hình ghi đè riêng; áp dụng vai trò chuẩn từ MiniSSO.</div>
@@ -365,17 +365,24 @@ export function AlertDetailPage({ alertId, onNavigatePath, onToast }) {
                   <tr><th>Vai trò</th><th>Pattern</th><th>Hiệu lực</th></tr>
                 </thead>
                 <tbody>
-                  {policies.slice(0, 10).map((p) => (
-                    <tr key={p.id}>
-                      <td><strong>{p.roleName || p.role}</strong></td>
-                      <td className="mono">{p.routePattern || '*'}</td>
-                      <td>
-                        <span className={`ch-badge ${String(p.effect || 'Allow').toLowerCase() === 'deny' ? 'ch-badge-red' : 'ch-badge-green'}`}>
-                          {p.effect || 'Allow'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {policies.slice(0, 10).map((p) => {
+                    const isDenyOnly = Boolean(p.deniedApiPatterns && !p.allowedApiPatterns);
+                    return (
+                      <tr key={p.id}>
+                        <td><strong>{p.subjectKey || '—'}</strong></td>
+                        <td className="mono">
+                          {p.allowedApiPatterns ? <div style={{ fontSize: 12, color: '#00703c' }}>Cho phép: {p.allowedApiPatterns}</div> : null}
+                          {p.deniedApiPatterns ? <div style={{ fontSize: 12, color: '#dc2626' }}>Chặn: {p.deniedApiPatterns}</div> : null}
+                          {!p.allowedApiPatterns && !p.deniedApiPatterns ? '*' : null}
+                        </td>
+                        <td>
+                          <span className={`ch-badge ${p.isSuspended || isDenyOnly ? 'ch-badge-red' : 'ch-badge-green'}`}>
+                            {p.isSuspended ? 'Đình chỉ' : isDenyOnly ? 'Deny' : 'Allow'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {policies.length === 0 && (
                     <tr><td colSpan={3} className="ch-empty">Chưa có chính sách RBAC riêng.</td></tr>
                   )}

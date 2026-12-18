@@ -106,6 +106,8 @@ export const api = {
     request(`/api/v1/monitor/alerts/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: payload }),
   suspendUser: (email, payload = {}) =>
     request(`/api/v1/monitor/users/${encodeURIComponent(email)}/suspend`, { method: 'POST', body: payload }),
+  unsuspendUser: (email) =>
+    request(`/api/v1/monitor/users/${encodeURIComponent(email)}/unsuspend`, { method: 'POST' }),
   fetchMonitorPdfBlob: async (params = {}) => {
     const res = await fetch(`/api/v1/monitor/export/pdf${buildQuery(params)}`, { credentials: 'include' });
     if (!res.ok) throw new Error(`Không thể tạo báo cáo PDF (HTTP ${res.status})`);

@@ -107,25 +107,7 @@ export function RbacPage({ onToast }) {
     setBusy(true);
     try {
       if (acc.isChatbotSuspended) {
-        // Re-enable via matching user policy or assignRole/unsuspend
-        const userPol = policies.find((p) => p.subjectType === 'User' && p.subjectKey.toLowerCase() === acc.email.toLowerCase());
-        if (userPol) {
-          await api.updateRbacPolicy(userPol.id, { ...userPol, isSuspended: false, suspendReason: '' });
-        } else {
-          await api.createRbacPolicy({
-            subjectType: 'User',
-            subjectKey: acc.email,
-            displayName: `Mở khóa Chatbot — ${acc.fullName || acc.email}`,
-            appScope: '*',
-            allowedMethods: 'GET,POST',
-            allowedApiPatterns: '/api/v1/*',
-            deniedApiPatterns: '',
-            dailyQuota: 200,
-            requireConfirmForWrites: true,
-            isSuspended: false,
-            suspendReason: ''
-          });
-        }
+        await api.unsuspendUser(acc.email);
         onToast?.(`Đã mở khóa quyền Chatbot cho ${acc.email}.`, 'success');
       } else {
         await api.suspendUser(acc.email, { reason: 'Quản trị viên tạm khóa quyền Chatbot từ bảng phân quyền' });
