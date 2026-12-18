@@ -80,6 +80,42 @@ public sealed class DomainWorkflowE2ETests
             new ResolveAlertRequest("Resolved", "Guest attempt"));
         Assert.Equal(HttpStatusCode.Unauthorized, resolveRes.StatusCode);
 
+        var ingestRes = await guest.PostAsJsonAsync("/api/v1/monitor/ingest", new IngestBehaviorEventRequest(
+            UserEmail: "guest@vinacore.vn",
+            UserRoles: "Guest",
+            TenantId: "VINACORE",
+            AppCode: "MiniCopilotHub",
+            PromptText: "Unauthenticated ingest attempt",
+            TargetApi: "/api/v1/monitor/ingest",
+            HttpMethod: "POST",
+            Outcome: "BlockedSecurityGuard",
+            RiskScore: null,
+            AnomalyTag: null,
+            LatencyMs: 5,
+            IpAddress: "127.0.0.1"));
+        Assert.Equal(HttpStatusCode.Unauthorized, ingestRes.StatusCode);
+
+        // Local consent auth rejects unauthenticated privileged role escalation
+        var escalateLogin = await guest.PostAsJsonAsync("/api/auth/login", new HubLoginRequest(
+            Email: "attacker@vinacore.vn",
+            FullName: "Attacker",
+            Phone: null,
+            Role: "SuperAdmin",
+            Password: null,
+            ConsentProfileAndLogin: true,
+            ConsentPreferencesAndAiHistory: false));
+        Assert.Equal(HttpStatusCode.Unauthorized, escalateLogin.StatusCode);
+
+        var escalateRegister = await guest.PostAsJsonAsync("/api/auth/register", new HubLoginRequest(
+            Email: "attacker@vinacore.vn",
+            FullName: "Attacker",
+            Phone: null,
+            Role: "Admin",
+            Password: "",
+            ConsentProfileAndLogin: true,
+            ConsentPreferencesAndAiHistory: false));
+        Assert.Equal(HttpStatusCode.Unauthorized, escalateRegister.StatusCode);
+
         // 3. MCP JSON-RPC 2.0 POST route protected by [Authorize(Policy = "McpTokenAccess")] -> 401 MCP_TOKEN_INVALID
         var mcpAnonRes = await guest.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method = "initialize" });
         Assert.Equal(HttpStatusCode.Unauthorized, mcpAnonRes.StatusCode);

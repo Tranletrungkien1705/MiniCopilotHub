@@ -308,9 +308,10 @@ static async Task<IResult> HandleLocalConsentAuthAsync(
         return Results.BadRequest(new { error = check.ErrorCode, message = check.Message });
     }
 
-    var role = auth.NormalizeRole(req.Role);
+    var requestedRole = auth.NormalizeRole(req.Role);
     var fullName = req.FullName.Trim();
-    if (!string.IsNullOrEmpty(req.Password))
+    string role;
+    if (!string.IsNullOrWhiteSpace(req.Password))
     {
         var admin = auth.AuthenticateGlobalAdmin(req.Email, req.Password);
         if (admin is null)
@@ -319,6 +320,21 @@ static async Task<IResult> HandleLocalConsentAuthAsync(
         }
         role = admin.Role;
         if (string.IsNullOrWhiteSpace(fullName)) fullName = admin.FullName;
+    }
+    else
+    {
+        var requestedRoles = requestedRole.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (requestedRoles.Any(r =>
+            r.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
+            r.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
+            r.Equals("Manager", StringComparison.OrdinalIgnoreCase) ||
+            r.Equals("Auditor", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Results.Json(
+                new { error = "CREDENTIALS_REQUIRED", message = "Vai trò quản trị yêu cầu xác thực bằng mật khẩu hợp lệ." },
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
+        role = requestedRole;
     }
 
     var normalizedEmail = req.Email.Trim().ToLowerInvariant();

@@ -31,7 +31,7 @@ public sealed class MonitorController(
     }
 
     [HttpPost("ingest")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> IngestEvent([FromBody] IngestBehaviorEventRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.UserEmail) || string.IsNullOrWhiteSpace(req.PromptText))

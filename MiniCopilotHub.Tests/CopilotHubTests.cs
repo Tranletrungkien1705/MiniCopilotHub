@@ -410,7 +410,7 @@ public sealed class CopilotHubTests
     public async Task Monitor_IngestThree403EventsIn10Min_TriggersPrivilegeProbingHighAlert()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var client = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
         const string suspect = "prober.test@vinacore.vn";
 
         for (var i = 1; i <= 3; i++)
@@ -447,7 +447,7 @@ public sealed class CopilotHubTests
     public async Task Monitor_IngestBlockedSecurityGuard_TriggersCriticalAlert()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var client = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
 
         var resp = await client.PostAsJsonAsync("/api/v1/monitor/ingest", new IngestBehaviorEventRequest(
             UserEmail: "attacker@external.test",
@@ -476,7 +476,7 @@ public sealed class CopilotHubTests
     public async Task Monitor_IngestSensitiveRouteNonAdmin_AssignsHighRiskScoreAndAlert()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var client = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
 
         var resp = await client.PostAsJsonAsync("/api/v1/monitor/ingest", new IngestBehaviorEventRequest(
             UserEmail: "junior@vinacore.vn",

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, toList } from '../api/client.js';
 import {
   ActivityRadarIcon,
@@ -51,7 +51,19 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
   const [epSearch, setEpSearch] = useState('');
   const [methodFilter, setMethodFilter] = useState('');
   const [selectedId, setSelectedId] = useState(initialEndpointId || null);
+  const selectedIdRef = useRef(selectedId);
   const [draft, setDraft] = useState(null);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (initialEndpointId) {
+      selectedIdRef.current = initialEndpointId;
+      setSelectedId(initialEndpointId);
+    }
+  }, [initialEndpointId]);
 
   // Inline create RBAC policy form
   const [newPolicy, setNewPolicy] = useState({
@@ -63,7 +75,7 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
     description: ''
   });
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (preferredId) => {
     setLoading(true);
     try {
       const [appsRes, epRes, polRes, evRes] = await Promise.all([
@@ -96,10 +108,13 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
       setEvents(toList(evRes).filter((ev) => !ev.appCode || String(ev.appCode).toLowerCase() === String(appCode).toLowerCase()));
 
       if (epList.length > 0) {
-        const preferred = (initialEndpointId && epList.find((e) => String(e.id) === String(initialEndpointId)))
-          || (selectedId && epList.find((e) => String(e.id) === String(selectedId)))
+        const desiredId = preferredId !== undefined
+          ? preferredId
+          : (selectedIdRef.current || initialEndpointId);
+        const preferred = (desiredId && epList.find((e) => String(e.id) === String(desiredId)))
           || epList[0];
         if (preferred) {
+          selectedIdRef.current = preferred.id;
           setSelectedId(preferred.id);
           setDraft({
             id: preferred.id,
@@ -120,6 +135,7 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
           });
         }
       } else {
+        selectedIdRef.current = '__new__';
         setSelectedId('__new__');
         setDraft(NEW_ENDPOINT(appCode));
       }
@@ -135,6 +151,7 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
   }, [loadAll]);
 
   const selectEndpoint = (ep) => {
+    selectedIdRef.current = ep.id;
     setSelectedId(ep.id);
     setDraft({
       id: ep.id,
@@ -156,6 +173,7 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
   };
 
   const startCreateNew = () => {
+    selectedIdRef.current = '__new__';
     setSelectedId('__new__');
     setDraft(NEW_ENDPOINT(appCode));
     setTab('citations');
@@ -208,15 +226,20 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
         requiresConfirmation: Boolean(draft.requiresConfirmation),
         enabled: draft.enabled !== false
       };
+      let nextSelectedId = draft.id;
       if (draft.id) {
         await api.updateEndpoint(draft.id, payload);
         onToast?.('Đã lưu trích dẫn hàm & JSON Schema.', 'success');
       } else {
         const created = await api.createEndpoint(payload);
-        if (created?.id) setSelectedId(created.id);
+        nextSelectedId = created?.id ?? null;
+        if (nextSelectedId) {
+          selectedIdRef.current = nextSelectedId;
+          setSelectedId(nextSelectedId);
+        }
         onToast?.('Đã tạo API & trích dẫn hàm mới.', 'success');
       }
-      await loadAll();
+      await loadAll(nextSelectedId);
     } catch (err) {
       onToast?.(err.message || 'Không thể lưu cấu hình API.', 'error');
     } finally {
@@ -231,8 +254,9 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
     try {
       await api.deleteEndpoint(draft.id);
       onToast?.('Đã xóa API khỏi kho trích dẫn.', 'success');
+      selectedIdRef.current = null;
       setSelectedId(null);
-      await loadAll();
+      await loadAll(null);
     } catch (err) {
       onToast?.(err.message || 'Không thể xóa API.', 'error');
     } finally {
