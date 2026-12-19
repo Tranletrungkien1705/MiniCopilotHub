@@ -93,7 +93,7 @@ public sealed class ChatbotRbacService(CopilotHubStore store)
                     MatchedPolicyId: up.Id,
                     RiskLevel: "Critical");
             }
-            if (MatchesAnyPattern(route, up.DeniedApiPatterns))
+            if (ScopeContainsApp(up.AppScope, appCode) && MatchesAnyPattern(route, up.DeniedApiPatterns))
             {
                 return new RbacEvaluateResponse(
                     Allowed: false,
@@ -152,16 +152,25 @@ public sealed class ChatbotRbacService(CopilotHubStore store)
             }
         }
 
-        // Check role policies (any matching role policy that allows app + method + route and does NOT deny route)
-        ChatbotRbacPolicyDto? deniedBy = null;
+        // Explicit Deny policies matching this AppScope take precedence over Allow policies
+        var scopedDeny = candidatePolicies.FirstOrDefault(pol =>
+            !pol.IsSuspended &&
+            ScopeContainsApp(pol.AppScope, appCode) &&
+            MatchesAnyPattern(route, pol.DeniedApiPatterns));
+        if (scopedDeny is not null)
+        {
+            return new RbacEvaluateResponse(
+                Allowed: false,
+                Reason: $"Bị chặn bởi danh sách đường dẫn cấm (DeniedApiPatterns) của chính sách '{scopedDeny.DisplayName}'.",
+                RequiresConfirmation: requiresConfirm,
+                MatchedPolicyId: scopedDeny.Id,
+                RiskLevel: riskLevel);
+        }
+
+        // Check role policies (any matching role policy that allows app + method + route)
         foreach (var pol in candidatePolicies)
         {
             if (pol.IsSuspended) continue;
-            if (MatchesAnyPattern(route, pol.DeniedApiPatterns))
-            {
-                deniedBy = pol;
-                continue;
-            }
             if (!ScopeContainsApp(pol.AppScope, appCode)) continue;
             if (!CsvContains(pol.AllowedMethods, method)) continue;
             if (!MatchesAnyPattern(route, pol.AllowedApiPatterns)) continue;
@@ -171,16 +180,6 @@ public sealed class ChatbotRbacService(CopilotHubStore store)
                 Reason: $"Được phép bởi chính sách '{pol.DisplayName}' ({pol.SubjectType}:{pol.SubjectKey}).",
                 RequiresConfirmation: requiresConfirm || (isWrite && pol.RequireConfirmForWrites),
                 MatchedPolicyId: pol.Id,
-                RiskLevel: riskLevel);
-        }
-
-        if (deniedBy is not null)
-        {
-            return new RbacEvaluateResponse(
-                Allowed: false,
-                Reason: $"Bị chặn bởi danh sách đường dẫn cấm (DeniedApiPatterns) của chính sách '{deniedBy.DisplayName}'.",
-                RequiresConfirmation: requiresConfirm,
-                MatchedPolicyId: deniedBy.Id,
                 RiskLevel: riskLevel);
         }
 

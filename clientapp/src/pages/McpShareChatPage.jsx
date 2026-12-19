@@ -195,7 +195,11 @@ export function McpShareChatPage() {
     if (window.location.pathname + window.location.search !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-    setToken(clean);
+    if (clean === token) {
+      connectWithToken(clean);
+    } else {
+      setToken(clean);
+    }
   };
 
   const quickPrompts = useMemo(() => {

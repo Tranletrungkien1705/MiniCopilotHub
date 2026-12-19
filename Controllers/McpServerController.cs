@@ -640,6 +640,16 @@ public sealed partial class McpServerController(
                 structuredContent: new { blockedByRbac = true, errorCode = "CHATBOT_ACCESS_SUSPENDED" });
         }
 
+        if (citation is not null && !citation.Enabled)
+        {
+            sw.Stop();
+            await LogMcpEventAsync(token, appCode, $"mcp:call_scoped_api {method} {route}", route, method, "BlockedByRbac", 75, "MCP_ENDPOINT_DISABLED", (int)sw.ElapsedMilliseconds, clientIp, ct);
+            return McpToolResponse(id,
+                $"Từ chối RBAC: API `{method} {citation.RouteTemplate}` hiện đang bị tắt trong Registry.",
+                isError: true,
+                structuredContent: new { blockedByRbac = true, errorCode = "MCP_ENDPOINT_DISABLED", appCode, routeTemplate = citation.RouteTemplate });
+        }
+
         if (!isAdminToken)
         {
             if (isSensitiveRoute)
@@ -662,10 +672,10 @@ public sealed partial class McpServerController(
             if (citation is not null)
             {
                 var reqRoles = McpTokenService.SplitCsv(citation.RequiredRoles);
-                var adminOnly = reqRoles.Count > 0
-                    && !reqRoles.Contains("*")
-                    && reqRoles.All(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase) || r.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase));
-                if (adminOnly)
+                var hasRequiredRole = reqRoles.Count == 0
+                    || reqRoles.Contains("*")
+                    || reqRoles.Any(r => tokenRoles.Any(tr => tr.Equals(r, StringComparison.OrdinalIgnoreCase)));
+                if (!hasRequiredRole)
                 {
                     sw.Stop();
                     await LogMcpEventAsync(token, appCode, $"mcp:call_scoped_api {method} {route}", route, method, "BlockedByRbac", 75, "MCP_ROLE_DENIED", (int)sw.ElapsedMilliseconds, clientIp, ct);
@@ -676,22 +686,18 @@ public sealed partial class McpServerController(
                 }
             }
 
-            // Evaluate role policies if token maps to a known non-Viewer RBAC role (e.g. Staff, Manager, Sales)
-            var nonViewerRoles = tokenRoles.Where(r => !r.Equals("Viewer", StringComparison.OrdinalIgnoreCase)).ToList();
-            if (nonViewerRoles.Count > 0)
+            // Evaluate RBAC policies for all non-Admin tokens (including Viewer tokens)
+            var eval = await rbac.EvaluateAccessAsync(new RbacEvaluateRequest(
+                Email: null,
+                Roles: tokenRoles,
+                AppCode: appCode,
+                HttpMethod: method,
+                RouteTemplate: route), ct);
+            if (!eval.Allowed)
             {
-                var eval = await rbac.EvaluateAccessAsync(new RbacEvaluateRequest(
-                    Email: null,
-                    Roles: nonViewerRoles,
-                    AppCode: appCode,
-                    HttpMethod: method,
-                    RouteTemplate: route), ct);
-                if (!eval.Allowed && eval.Reason.Contains("DeniedApiPatterns", StringComparison.OrdinalIgnoreCase))
-                {
-                    sw.Stop();
-                    await LogMcpEventAsync(token, appCode, $"mcp:call_scoped_api {method} {route}", route, method, "BlockedByRbac", 75, "MCP_POLICY_DENIED", (int)sw.ElapsedMilliseconds, clientIp, ct);
-                    return McpToolResponse(id, $"Từ chối RBAC: {eval.Reason}", isError: true, structuredContent: new { blockedByRbac = true, errorCode = "MCP_POLICY_DENIED", reason = eval.Reason });
-                }
+                sw.Stop();
+                await LogMcpEventAsync(token, appCode, $"mcp:call_scoped_api {method} {route}", route, method, "BlockedByRbac", 75, "MCP_POLICY_DENIED", (int)sw.ElapsedMilliseconds, clientIp, ct);
+                return McpToolResponse(id, $"Từ chối RBAC: {eval.Reason}", isError: true, structuredContent: new { blockedByRbac = true, errorCode = "MCP_POLICY_DENIED", reason = eval.Reason });
             }
         }
 

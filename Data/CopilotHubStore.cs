@@ -792,20 +792,40 @@ public sealed class CopilotHubStore : IAsyncDisposable
         }, ct);
     }
 
-    public async Task<ChatbotRbacPolicyDto?> FindPolicyBySubjectAsync(string subjectType, string subjectKey, CancellationToken ct = default)
+    public Task<ChatbotRbacPolicyDto?> FindPolicyBySubjectAsync(string subjectType, string subjectKey, CancellationToken ct = default)
+        => FindPolicyBySubjectAsync(subjectType, subjectKey, appScope: null, ct);
+
+    public async Task<ChatbotRbacPolicyDto?> FindPolicyBySubjectAsync(string subjectType, string subjectKey, string? appScope, CancellationToken ct = default)
     {
         await EnsureSchemaAndSeedAsync(ct);
         return await _pool.ExecuteAsync(async conn =>
         {
             await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                SELECT "Id","SubjectType","SubjectKey","DisplayName","AppScope","AllowedMethods",
-                       "AllowedApiPatterns","DeniedApiPatterns","DailyQuota","RequireConfirmForWrites",
-                       "IsSuspended","SuspendReason","UpdatedBy","UpdatedAtUtc"
-                FROM "ChatbotRbacPolicies"
-                WHERE lower("SubjectType") = lower(@st) AND lower("SubjectKey") = lower(@sk)
-                LIMIT 1;
-                """;
+            if (appScope is not null)
+            {
+                cmd.CommandText = """
+                    SELECT "Id","SubjectType","SubjectKey","DisplayName","AppScope","AllowedMethods",
+                           "AllowedApiPatterns","DeniedApiPatterns","DailyQuota","RequireConfirmForWrites",
+                           "IsSuspended","SuspendReason","UpdatedBy","UpdatedAtUtc"
+                    FROM "ChatbotRbacPolicies"
+                    WHERE lower("SubjectType") = lower(@st)
+                      AND lower("SubjectKey") = lower(@sk)
+                      AND lower("AppScope") = lower(@scope)
+                    LIMIT 1;
+                    """;
+                VinaDbUtil.AddParameter(cmd, "@scope", appScope);
+            }
+            else
+            {
+                cmd.CommandText = """
+                    SELECT "Id","SubjectType","SubjectKey","DisplayName","AppScope","AllowedMethods",
+                           "AllowedApiPatterns","DeniedApiPatterns","DailyQuota","RequireConfirmForWrites",
+                           "IsSuspended","SuspendReason","UpdatedBy","UpdatedAtUtc"
+                    FROM "ChatbotRbacPolicies"
+                    WHERE lower("SubjectType") = lower(@st) AND lower("SubjectKey") = lower(@sk)
+                    LIMIT 1;
+                    """;
+            }
             VinaDbUtil.AddParameter(cmd, "@st", subjectType);
             VinaDbUtil.AddParameter(cmd, "@sk", subjectKey);
             await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -816,7 +836,10 @@ public sealed class CopilotHubStore : IAsyncDisposable
     public async Task<ChatbotRbacPolicyDto> UpsertPolicyAsync(UpsertRbacPolicyRequest req, string actorEmail, string reason = "Cập nhật chính sách RBAC", CancellationToken ct = default)
     {
         await EnsureSchemaAndSeedAsync(ct);
-        var existing = await FindPolicyBySubjectAsync(req.SubjectType.Trim(), req.SubjectKey.Trim(), ct);
+        var normalizedSubjectType = string.IsNullOrWhiteSpace(req.SubjectType) ? "Role" : req.SubjectType.Trim();
+        var normalizedSubjectKey = req.SubjectKey.Trim();
+        var normalizedAppScope = string.IsNullOrWhiteSpace(req.AppScope) ? "*" : req.AppScope.Trim();
+        var existing = await FindPolicyBySubjectAsync(normalizedSubjectType, normalizedSubjectKey, normalizedAppScope, ct);
         if (existing is not null)
         {
             return (await UpdatePolicyAsync(existing.Id, req, actorEmail, reason, ct))!;
@@ -825,12 +848,14 @@ public sealed class CopilotHubStore : IAsyncDisposable
         var now = DateTimeOffset.UtcNow;
         var pol = new ChatbotRbacPolicyDto(
             Id: $"pol-{Guid.NewGuid().ToString("N")[..10]}",
-            SubjectType: string.IsNullOrWhiteSpace(req.SubjectType) ? "Role" : req.SubjectType.Trim(),
-            SubjectKey: req.SubjectKey.Trim(),
-            DisplayName: string.IsNullOrWhiteSpace(req.DisplayName) ? $"{req.SubjectType}:{req.SubjectKey}" : req.DisplayName.Trim(),
-            AppScope: string.IsNullOrWhiteSpace(req.AppScope) ? "*" : req.AppScope.Trim(),
+            SubjectType: normalizedSubjectType,
+            SubjectKey: normalizedSubjectKey,
+            DisplayName: string.IsNullOrWhiteSpace(req.DisplayName) ? $"{normalizedSubjectType}:{normalizedSubjectKey}" : req.DisplayName.Trim(),
+            AppScope: normalizedAppScope,
             AllowedMethods: string.IsNullOrWhiteSpace(req.AllowedMethods) ? "GET" : req.AllowedMethods.Trim().ToUpperInvariant(),
-            AllowedApiPatterns: string.IsNullOrWhiteSpace(req.AllowedApiPatterns) ? "/api/v1/*" : req.AllowedApiPatterns.Trim(),
+            AllowedApiPatterns: req.AllowedApiPatterns is null
+                ? (string.IsNullOrWhiteSpace(req.DeniedApiPatterns) ? "/api/v1/*" : string.Empty)
+                : req.AllowedApiPatterns.Trim(),
             DeniedApiPatterns: req.DeniedApiPatterns?.Trim() ?? string.Empty,
             DailyQuota: Math.Clamp(req.DailyQuota ?? 200, 1, 50000),
             RequireConfirmForWrites: req.RequireConfirmForWrites ?? true,
