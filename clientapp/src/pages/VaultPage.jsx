@@ -211,7 +211,7 @@ export function VaultPage({ onToast }) {
       const payload = {
         ...form,
         priority: Number(form.priority) || 1,
-        rateLimitPerMin: Number(form.rateLimitPerMin) || 60,
+        rateLimitPerMin: form.rateLimitPerMin === '' ? 60 : Math.max(0, Number(form.rateLimitPerMin)),
         rawSecret: form.rawSecret.trim() || undefined
       };
       if (modalMode === 'rotate' && editingId) {

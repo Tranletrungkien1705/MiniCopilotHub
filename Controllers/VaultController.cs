@@ -14,7 +14,7 @@ public sealed class VaultController(
     HubAuthService auth) : ControllerBase
 {
     [HttpGet("keys")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,SuperAdmin,Manager,Auditor")]
     public async Task<IActionResult> ListKeys(CancellationToken ct)
     {
         var keys = await store.ListVaultKeysAsync(ct);

@@ -145,7 +145,9 @@ public sealed record VinaMeshGeoConvertResult(
     string EffectiveDate,
     string MergedNote,
     int ConfidencePct,
-    string Source);
+    string Source,
+    // Bảng kèm sẵn chỉ có cấp tỉnh, nên Matched không có nghĩa phường/xã có thật.
+    bool WardVerified = false);
 
 /// <summary>
 /// Cryptographic HMAC-SHA256 signing, constant-time verification, replay-window enforcement,
@@ -153,6 +155,9 @@ public sealed record VinaMeshGeoConvertResult(
 /// </summary>
 public static class VinaEventMeshCrypto
 {
+    // Thiếu khóa cấu hình thì ký bằng khóa ngẫu nhiên của tiến trình: tự gọi mình vẫn chạy, không ai ngoài giả được sự kiện.
+    private static readonly string ProcessSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+
     public static string ResolveSigningSecret()
     {
         var configured = Environment.GetEnvironmentVariable(VinaEventMeshHeaders.SecretEnvVar);
@@ -160,7 +165,9 @@ public static class VinaEventMeshCrypto
         {
             return configured.Trim();
         }
-        return VinaEventMeshHeaders.DefaultDevSecret;
+        return string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase)
+            ? VinaEventMeshHeaders.DefaultDevSecret
+            : ProcessSecret;
     }
 
     public static string BuildSigningInput(long timestampUnixSeconds, string eventId, string rawBody)
@@ -674,6 +681,8 @@ public static class VinaVn2025GeoLookup
             note.Append("Chuẩn hóa địa chỉ 2 cấp Phường/Xã → Tỉnh/TP (hiệu lực 01/07/2025).");
         }
 
+        if (!string.IsNullOrWhiteSpace(oldWardRaw)) note.Append(" Phường/Xã chưa đối chiếu danh mục.");
+
         return new VinaMeshGeoConvertResult(
             Matched: true,
             OldProvince63: matchedMapping?.OldName63 ?? oldProvRaw,
@@ -1077,6 +1086,9 @@ public static class VinaEventMeshEndpoints
                 }, statusCode: StatusCodes.Status401Unauthorized);
             }
 
+            // Máy chủ ký thay người gửi, nên chỉ quản trị mới được phát sự kiện thủ công.
+            if (isUserAuthenticated && !IsMeshAdmin(http.User!)) return MeshForbidden();
+
             VinaMeshPublishRequest? req;
             try
             {
@@ -1233,7 +1245,6 @@ public static class VinaEventMeshEndpoints
                 targetApp,
                 correlationId,
                 timestamp = timestampUnix,
-                signature,
                 payloadHash,
                 status,
                 deliveryHttpStatus,
@@ -1244,8 +1255,7 @@ public static class VinaEventMeshEndpoints
                 {
                     [VinaEventMeshHeaders.Source] = sourceApp,
                     [VinaEventMeshHeaders.EventId] = eventId,
-                    [VinaEventMeshHeaders.Timestamp] = timestampUnix.ToString(CultureInfo.InvariantCulture),
-                    [VinaEventMeshHeaders.Signature] = signature
+                    [VinaEventMeshHeaders.Timestamp] = timestampUnix.ToString(CultureInfo.InvariantCulture)
                 },
                 rawBody = envelopeRawBody,
                 deliveryResponse
@@ -1263,6 +1273,8 @@ public static class VinaEventMeshEndpoints
                     message = "Vui lòng đăng nhập để xem hộp thư đến VinaCore Event Mesh."
                 }, statusCode: StatusCodes.Status401Unauthorized);
             }
+
+            if (!IsMeshAdmin(http.User)) return MeshForbidden();
 
             var store = ResolveStore(http);
             var items = store.GetInbox(topic, sourceApp, limit ?? 50);
@@ -1287,6 +1299,8 @@ public static class VinaEventMeshEndpoints
                 }, statusCode: StatusCodes.Status401Unauthorized);
             }
 
+            if (!IsMeshAdmin(http.User)) return MeshForbidden();
+
             var store = ResolveStore(http);
             var items = store.GetOutbox(topic, sourceApp, limit ?? 50);
             return Results.Ok(new
@@ -1304,6 +1318,13 @@ public static class VinaEventMeshEndpoints
             VinaMeshGeoConvertRequest? req,
             CancellationToken ct) =>
         {
+            // Mỗi lần gọi có thể kéo theo một lần gọi MiniGeo, nên không mở cho người lạ.
+            if (http.User?.Identity?.IsAuthenticated != true)
+            {
+                return Results.Json(new { error = "UNAUTHORIZED", message = "Vui lòng đăng nhập để chuẩn hóa địa chỉ." },
+                    statusCode: StatusCodes.Status401Unauthorized);
+            }
+
             if (req is null)
             {
                 return Results.BadRequest(new
@@ -1718,6 +1739,15 @@ public static class VinaEventMeshEndpoints
             ["MiniGeo"] = Pick(VinaEventMeshHeaders.MiniGeoInternalUrlEnvVar, "https://minigeo-v2.onrender.com")
         };
     }
+
+    private static bool IsMeshAdmin(ClaimsPrincipal user) =>
+        user.Claims.Where(c => c.Type is ClaimTypes.Role or "role" or "roles")
+            .SelectMany(c => c.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase) || r.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase));
+
+    private static IResult MeshForbidden() => Results.Json(
+        new { error = "FORBIDDEN", message = "Chỉ quản trị viên được xem và phát sự kiện liên ứng dụng." },
+        statusCode: StatusCodes.Status403Forbidden);
 
     private static string ResolveActorLabel(ClaimsPrincipal user) =>
         user.FindFirstValue("email")

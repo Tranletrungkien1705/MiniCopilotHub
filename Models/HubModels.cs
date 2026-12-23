@@ -46,7 +46,14 @@ public sealed record DashboardSummaryDto(
     int HighRiskEvents24h,
     IReadOnlyList<BehaviorAlertDto> RecentAlerts,
     IReadOnlyList<TopAppStat> TopApps,
-    IReadOnlyList<RiskBucketStat> RiskDistribution);
+    IReadOnlyList<RiskBucketStat> RiskDistribution,
+    IReadOnlyList<AssistantWeekStat> Assistants7d,
+    IReadOnlyList<DayStat> Days7d,
+    bool CanSeePeople = true);
+
+public sealed record AssistantWeekStat(string AppCode, string AppName, int Answered, int Blocked);
+
+public sealed record DayStat(string Date, int Answered, int Blocked);
 
 public sealed record NotificationFeedItem(
     string Id,

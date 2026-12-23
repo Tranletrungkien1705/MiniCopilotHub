@@ -11,7 +11,7 @@ namespace MiniCopilotHub.Controllers;
 public sealed class RegistryController(CopilotHubStore store, RegistrySyncService syncService) : ControllerBase
 {
     [HttpGet("apps")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> ListApps(CancellationToken ct)
     {
         var apps = await store.ListAppsAsync(ct);
@@ -42,7 +42,7 @@ public sealed class RegistryController(CopilotHubStore store, RegistrySyncServic
     }
 
     [HttpGet("endpoints")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> ListEndpoints(
         [FromQuery] string? appCode,
         [FromQuery] string? method,
@@ -55,7 +55,7 @@ public sealed class RegistryController(CopilotHubStore store, RegistrySyncServic
     }
 
     [HttpGet("endpoints/{id}")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> GetEndpoint(string id, CancellationToken ct)
     {
         var ep = await store.GetEndpointByIdAsync(id, ct);
@@ -98,7 +98,7 @@ public sealed class RegistryController(CopilotHubStore store, RegistrySyncServic
     }
 
     [HttpGet("search")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> SearchCitations([FromQuery] string? q, [FromQuery] string? appCode, CancellationToken ct)
     {
         var hits = await syncService.SearchCitationsAsync(q, appCode, limit: 20, ct);

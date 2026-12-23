@@ -7,6 +7,12 @@ namespace MiniCopilotHub.Services;
 
 public sealed class RegistrySyncService(CopilotHubStore store, IHttpClientFactory httpFactory)
 {
+    private static readonly HashSet<string> TrustedHosts = CopilotHubSeedCatalog.Build39Apps().Select(a => new Uri(a.BaseUrl).Host).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Phiên đăng nhập của người dùng chỉ được gửi tới app trong danh mục gốc qua HTTPS, không gửi tới địa chỉ người khác nhập vào.</summary>
+    public static bool IsTrustedHost(string? baseUrl) =>
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && TrustedHosts.Contains(uri.Host);
+
     public async Task<SyncAppResult> SyncAppApisAsync(
         string appCode,
         string? authorizationHeader = null,
@@ -30,11 +36,12 @@ public sealed class RegistrySyncService(CopilotHubStore store, IHttpClientFactor
             using var client = httpFactory.CreateClient("RegistrySync");
             client.Timeout = TimeSpan.FromSeconds(6);
             using var req = new HttpRequestMessage(HttpMethod.Get, targetUrl);
-            if (!string.IsNullOrWhiteSpace(authorizationHeader))
+            var trusted = IsTrustedHost(app.BaseUrl);
+            if (trusted && !string.IsNullOrWhiteSpace(authorizationHeader))
             {
                 req.Headers.TryAddWithoutValidation("Authorization", authorizationHeader);
             }
-            if (!string.IsNullOrWhiteSpace(cookieHeader))
+            if (trusted && !string.IsNullOrWhiteSpace(cookieHeader))
             {
                 req.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
             }

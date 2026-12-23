@@ -310,8 +310,7 @@ static async Task<IResult> HandleLocalConsentAuthAsync(
         return Results.BadRequest(new { error = check.ErrorCode, message = check.Message });
     }
 
-    var requestedRole = auth.NormalizeRole(req.Role);
-    var fullName = req.FullName.Trim();
+    var fullName = (req.FullName ?? string.Empty).Trim();
     string role;
     if (!string.IsNullOrWhiteSpace(req.Password))
     {
@@ -325,18 +324,10 @@ static async Task<IResult> HandleLocalConsentAuthAsync(
     }
     else
     {
-        var requestedRoles = requestedRole.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (requestedRoles.Any(r =>
-            r.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
-            r.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
-            r.Equals("Manager", StringComparison.OrdinalIgnoreCase) ||
-            r.Equals("Auditor", StringComparison.OrdinalIgnoreCase)))
-        {
-            return Results.Json(
-                new { error = "CREDENTIALS_REQUIRED", message = "Vai trò quản trị yêu cầu xác thực bằng mật khẩu hợp lệ." },
-                statusCode: StatusCodes.Status401Unauthorized);
-        }
-        role = requestedRole;
+        // Không mật khẩu thì ai cũng nhận được phiên của email bất kỳ: bắt đăng nhập qua MiniSSO.
+        return Results.Json(
+            new { error = "CREDENTIALS_REQUIRED", message = "Vui lòng đăng nhập bằng tài khoản VinaCore." },
+            statusCode: StatusCodes.Status401Unauthorized);
     }
 
     var normalizedEmail = req.Email.Trim().ToLowerInvariant();

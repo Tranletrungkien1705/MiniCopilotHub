@@ -82,7 +82,7 @@ public sealed class CopilotHubTests
     public async Task DashboardSummary_Returns39Apps_60PlusApis_AndSeededTelemetry()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var client = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
 
         var summary = await client.GetFromJsonAsync<DashboardSummaryDto>("/api/v1/dashboard/summary", JsonOpts);
         Assert.NotNull(summary);
@@ -96,13 +96,16 @@ public sealed class CopilotHubTests
         Assert.NotEmpty(summary.RecentAlerts);
         Assert.NotEmpty(summary.TopApps);
         Assert.Equal(4, summary.RiskDistribution.Count);
+        Assert.Equal(7, summary.Days7d.Count);
+        Assert.True(summary.Assistants7d.Sum(a => a.Answered) >= 8);
+        Assert.Equal(summary.Assistants7d.Sum(a => a.Blocked), summary.Days7d.Sum(d => d.Blocked));
     }
 
     [Fact]
     public async Task NotificationsFeed_ReturnsOpenAlerts_AndRbacHistoryItems()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var client = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
 
         var feed = await client.GetFromJsonAsync<NotificationFeedResponse>("/api/v1/notifications/feed", JsonOpts);
         Assert.NotNull(feed);
@@ -221,7 +224,7 @@ public sealed class CopilotHubTests
     public async Task Registry_Seeded39Apps_AndAtLeast60VietnameseCitations_CoveringAllCoreApps()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var client = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
 
         var apps = await client.GetFromJsonAsync<List<RegisteredAppDto>>("/api/v1/registry/apps", JsonOpts);
         Assert.NotNull(apps);
@@ -249,7 +252,7 @@ public sealed class CopilotHubTests
     public async Task Registry_SearchVietnameseCitations_FindsPayrollAndInvoiceFunctions()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var client = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
 
         var resp = await client.GetAsync("/api/v1/registry/search?q=" + Uri.EscapeDataString("bảng lương thuế TNCN"));
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
@@ -310,7 +313,7 @@ public sealed class CopilotHubTests
     public async Task Rbac_EvaluateAccess_AllowsAuthorizedRole_AndDeniesSensitivePayrollForStaff()
     {
         using var factory = new CopilotHubWebFactory();
-        var client = factory.CreateClient();
+        var client = CreateClientWithRole(factory, "admin@vinacore.vn", "Admin");
 
         // Staff allowed to view CSKH tickets
         var allowResp = await client.PostAsJsonAsync("/api/v1/rbac/evaluate", new RbacEvaluateRequest(
@@ -588,6 +591,118 @@ public sealed class CopilotHubTests
         Assert.True(wb.Worksheets.Contains("HanhViNguoiDung"));
         Assert.True(wb.Worksheets.Contains("CanhBaoBatThuong"));
         Assert.True(wb.Worksheets.Contains("LichSuPhanQuyen"));
+    }
+
+    [Fact]
+    public async Task PeopleData_NeedsAManager_AndPasswordlessLoginIsClosed()
+    {
+        using var factory = new CopilotHubWebFactory();
+        var anon = factory.CreateClient();
+        var staff = CreateClientWithRole(factory, "staff@vinacore.vn", "Staff");
+        foreach (var url in new[] { "/api/v1/rbac/accounts", "/api/v1/rbac/history", "/api/v1/vault/keys", "/api/v1/mcp-tokens", "/api/v1/dashboard/summary", "/api/v1/registry/endpoints" })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync("/api/v1/rbac/accounts")).StatusCode);
+
+        var seen = (await staff.GetFromJsonAsync<DashboardSummaryDto>("/api/v1/dashboard/summary", JsonOpts))!;
+        Assert.False(seen.CanSeePeople);
+        Assert.Empty(seen.RecentAlerts);
+        Assert.Equal((0, 0, 0), (seen.OpenAlerts, seen.SuspendedUsers, seen.HighRiskEvents24h));
+        Assert.Equal(seen.Assistants7d.Sum(a => a.Answered), seen.Days7d.Sum(d => d.Answered));
+
+        var body = new HubLoginRequest("admin@vinacore.vn", "Someone", null, "Staff", null, true, false);
+        foreach (var url in new[] { "/api/auth/login", "/api/auth/register" })
+        {
+            var refused = await anon.PostAsJsonAsync(url, body);
+            Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+            Assert.False(refused.Headers.Contains("Set-Cookie"));
+        }
+        Assert.NotEqual(HttpStatusCode.InternalServerError, (await anon.PostAsJsonAsync("/api/auth/login", new { })).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/dashboard/summary")]
+    [InlineData("/api/v1/notifications/feed")]
+    [InlineData("/api/v1/monitor/events")]
+    [InlineData("/api/v1/monitor/alerts")]
+    [InlineData("/api/v1/monitor/export/pdf")]
+    [InlineData("/api/v1/monitor/export/xlsx")]
+    [InlineData("/api/v1/rbac/accounts")]
+    [InlineData("/api/v1/rbac/history")]
+    [InlineData("/api/v1/rbac/policies")]
+    [InlineData("/api/v1/vault/keys")]
+    [InlineData("/api/v1/mcp-tokens")]
+    [InlineData("/api/v1/integrations/logs")]
+    [InlineData("/api/v1/registry/apps")]
+    [InlineData("/api/v1/registry/endpoints")]
+    public async Task SensitiveApi_RefusesAnonymousCaller(string url)
+    {
+        using var factory = new CopilotHubWebFactory();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
+    public async Task NoOpenGetRoute_ShowsPeopleOrLogsToAnonymousCaller()
+    {
+        using var factory = new CopilotHubWebFactory();
+        var anon = factory.CreateClient(new() { AllowAutoRedirect = false });
+        var routes = factory.Services.GetServices<Microsoft.AspNetCore.Routing.EndpointDataSource>().SelectMany(s => s.Endpoints)
+            .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true)
+            .Select(e => "/" + e.RoutePattern.RawText!.TrimStart('/')).Where(r => r.StartsWith("/api") || r.StartsWith("/mcp"))
+            .Select(r => System.Text.RegularExpressions.Regex.Replace(r, "{[^}]*}", "1")).Distinct().ToList();
+        Assert.True(routes.Count > 20, $"Chỉ thấy {routes.Count} đường GET");
+        // Đường dẫn chỉ lộ khi được hỏi đích danh một người: hỏi bằng email của người có hồ sơ thật.
+        const string person = "nguoi.that@vinacore.vn";
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/v1/consent/accept", new { userId = person, email = person, fullName = "Người Thật", phone = "0909123456", systemCode = "MiniCopilotHub", consentProfileAndLogin = true, consentPreferencesAndAiHistory = true })).StatusCode);
+        var leaks = new List<string>();
+        foreach (var url in routes)
+        {
+            var resp = await anon.GetAsync($"{url}?userId={person}&email={person}&userEmail={person}&actorId={person}&q=nguoi");
+            var body = (await resp.Content.ReadAsStringAsync()).Replace("system@vinacore.vn", ""); // tên cố định của dữ liệu mẫu, không phải người dùng
+            if (resp.IsSuccessStatusCode && System.Text.RegularExpressions.Regex.IsMatch(body, @"[\w.]+@[\w.]+\.\w+|oldRole|suspendedUsers|riskScore|maskedKey|Người Thật|0909123456", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                leaks.Add($"{url}: {body[..Math.Min(160, body.Length)]}");
+        }
+        Assert.True(leaks.Count == 0, string.Join("\n", leaks));
+    }
+
+    [Fact]
+    public async Task ConsentRecord_IsClosedToAnonymousCaller()
+    {
+        using var factory = new CopilotHubWebFactory();
+        var anon = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/v1/consent/me?email=a@b.vn")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/v1/consent/export?email=a@b.vn&download=1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsJsonAsync("/api/v1/consent/revoke", new { email = "a@b.vn" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anon.GetAsync("/api/v1/consent/policy")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SessionSignedBeforeThePatch_NoLongerWorks()
+    {
+        const string secret = "unit-test-secret";
+        using var factory = new CopilotHubWebFactory();
+        using var app = factory.WithWebHostBuilder(b => b.UseSetting("CopilotHub:AuthSecret", secret));
+        var token = app.Services.GetRequiredService<HubAuthService>().IssueToken("a@b.vn", "a@b.vn", "A", "Staff", true, false);
+        var payload = token.Split('.')[0];
+        var oldKey = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret));
+        var oldSignature = Convert.ToBase64String(System.Security.Cryptography.HMACSHA256.HashData(oldKey, System.Text.Encoding.ASCII.GetBytes(payload))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        async Task<HttpStatusCode> Open(string value)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/dashboard/summary");
+            req.Headers.Add("Cookie", $"{HubAuthService.CookieName}={value}");
+            return (await app.CreateClient().SendAsync(req)).StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.OK, await Open(token));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Open($"{payload}.{oldSignature}"));
+    }
+
+    [Fact]
+    public void UserSession_IsOnlySentToKnownApps()
+    {
+        Assert.True(RegistrySyncService.IsTrustedHost("https://minisso-pw2f.onrender.com"));
+        Assert.False(RegistrySyncService.IsTrustedHost("https://attacker.onrender.com"));
+        Assert.False(RegistrySyncService.IsTrustedHost("http://minisso-pw2f.onrender.com"));
     }
 
     [Fact]

@@ -34,8 +34,9 @@ public sealed class HubAuthService
     {
         var secret = Environment.GetEnvironmentVariable("COPILOTHUB_AUTH_SECRET")
             ?? config["CopilotHub:AuthSecret"]
-            ?? "VinaCore-MiniCopilotHub-Ephemeral-2026-Key";
-        _hmacKey = SHA256.HashData(Encoding.UTF8.GetBytes(secret));
+            ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); // không có khóa cấu hình thì khóa ngẫu nhiên theo lần chạy, không dùng chuỗi cố định trong mã nguồn
+        // v2: phiên ký trước bản này có thể đã cấp không cần mật khẩu, đổi số để mọi phiên cũ hết hiệu lực
+        _hmacKey = SHA256.HashData(Encoding.UTF8.GetBytes(secret + "|session-v2"));
 
         var explicitFlag = Environment.GetEnvironmentVariable("ENABLE_DEMO_HEADER_AUTH")
             ?? config["CopilotHub:EnableDemoHeaderAuth"];

@@ -467,9 +467,10 @@ public sealed class CallRegisteredAppApiTool(
                 client.Timeout = TimeSpan.FromSeconds(6);
                 var url = $"{app.BaseUrl.TrimEnd('/')}/{(route.TrimStart('/'))}";
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                if (!string.IsNullOrWhiteSpace(actor.AuthorizationHeader))
+                var trusted = RegistrySyncService.IsTrustedHost(app.BaseUrl);
+                if (trusted && !string.IsNullOrWhiteSpace(actor.AuthorizationHeader))
                     req.Headers.TryAddWithoutValidation("Authorization", actor.AuthorizationHeader);
-                if (!string.IsNullOrWhiteSpace(actor.CookieHeader))
+                if (trusted && !string.IsNullOrWhiteSpace(actor.CookieHeader))
                     req.Headers.TryAddWithoutValidation("Cookie", actor.CookieHeader);
 
                 using var resp = await client.SendAsync(req, ct);

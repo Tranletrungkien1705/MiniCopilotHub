@@ -1,13 +1,13 @@
 /* ==========================================================================
-   MiniCopilotHub — SkyCS Clean Enterprise Design System (#00703c Green)
+   MiniCopilotHub — SkyCS Clean Enterprise Design System (var(--ch-brand) Green)
    Pure #ffffff topbar & cards, #f8fafc subtle panels, #e2e8f0 1px borders
    ========================================================================== */
 
 :root {
-  --ch-brand: #00703c;
-  --ch-brand-hover: #005a30;
-  --ch-brand-soft: #ecfdf5;
-  --ch-brand-border: #a7f3d0;
+  --ch-brand: #5c46a7;
+  --ch-brand-hover: #47358a;
+  --ch-brand-soft: #f3f0fb;
+  --ch-brand-border: #c9bfe8;
   --ch-bg: #f3f6f5;
   --ch-surface: #ffffff;
   --ch-border: #e2e8f0;
@@ -643,7 +643,7 @@ body {
   border: 1px solid transparent;
 }
 
-.ch-badge-green { background: #ecfdf5; color: #00703c; border-color: #a7f3d0; }
+.ch-badge-green { background: #ecfdf5; color: var(--ch-brand); border-color: #a7f3d0; }
 .ch-badge-blue { background: #f0f9ff; color: #0369a1; border-color: #bae6fd; }
 .ch-badge-amber { background: #fffbeb; color: #b45309; border-color: #fde68a; }
 .ch-badge-orange { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
@@ -664,7 +664,7 @@ body {
   border: 1px solid transparent;
 }
 
-.ch-method-GET { background: #ecfdf5; color: #00703c; border-color: #a7f3d0; }
+.ch-method-GET { background: #ecfdf5; color: var(--ch-brand); border-color: #a7f3d0; }
 .ch-method-POST { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
 .ch-method-PUT, .ch-method-PATCH { background: #fffbeb; color: #b45309; border-color: #fde68a; }
 .ch-method-DELETE { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
@@ -1381,3 +1381,7 @@ html, body, #root, .vsky-shell, .vsky-main, .content-body, .wrap {
   max-width: 100%;
   overflow-x: auto;
 }
+
+html:root { --vc-brand: #5c46a7; --vsky-brand: var(--vc-brand); --vsky-brand-hover: color-mix(in srgb, var(--vc-brand) 82%, #000); --vsky-brand-soft: color-mix(in srgb, var(--vc-brand) 9%, #fff); --vsky-brand-border: color-mix(in srgb, var(--vc-brand) 32%, #fff); }
+html body .vc-copilot-fab { background: var(--vc-brand); }
+.vsky-main:has(.nb) { padding: 0; max-width: none; }

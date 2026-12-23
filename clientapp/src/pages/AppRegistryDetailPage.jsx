@@ -329,7 +329,7 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
             <button
               type="button"
               onClick={() => onNavigatePath('/registry')}
-              style={{ background: 'none', border: 'none', padding: 0, color: '#00703c', fontWeight: 700, cursor: 'pointer' }}
+              style={{ background: 'none', border: 'none', padding: 0, color: 'var(--vc-brand)', fontWeight: 700, cursor: 'pointer' }}
             >
               Kho API &amp; Trích dẫn Hàm
             </button>{' '}
@@ -452,7 +452,7 @@ export function AppRegistryDetailPage({ appCode, initialEndpointId, onNavigatePa
                       textAlign: 'left',
                       padding: '10px 11px',
                       borderRadius: 8,
-                      border: `1px solid ${active ? '#00703c' : '#e2e8f0'}`,
+                      border: `1px solid ${active ? 'var(--vc-brand)' : '#e2e8f0'}`,
                       background: active ? '#ecfdf5' : '#ffffff',
                       cursor: 'pointer',
                       display: 'grid',

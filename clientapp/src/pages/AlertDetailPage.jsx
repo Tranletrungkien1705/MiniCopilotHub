@@ -149,7 +149,7 @@ export function AlertDetailPage({ alertId, onNavigatePath, onToast }) {
             <button
               type="button"
               onClick={() => onNavigatePath('/monitor')}
-              style={{ background: 'none', border: 'none', padding: 0, color: '#00703c', fontWeight: 700, cursor: 'pointer' }}
+              style={{ background: 'none', border: 'none', padding: 0, color: 'var(--vc-brand)', fontWeight: 700, cursor: 'pointer' }}
             >
               Giám sát Hành vi &amp; Cảnh báo
             </button>{' '}

@@ -12,11 +12,13 @@ public sealed class CopilotHubStore : IAsyncDisposable
     private readonly VinaDbConnectionPool _pool;
     private readonly VaultCryptoService _crypto;
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
+    private readonly string _connectionString;
     private bool _ready;
 
     public CopilotHubStore(string connectionString, VaultCryptoService crypto)
     {
         _pool = new VinaDbConnectionPool(connectionString);
+        _connectionString = connectionString;
         _crypto = crypto;
     }
 
@@ -27,6 +29,8 @@ public sealed class CopilotHubStore : IAsyncDisposable
         try
         {
             if (_ready) return;
+            // Hai tiến trình khởi động cùng lúc (rolling deploy) phải lần lượt tạo bảng và nạp dữ liệu
+            await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(_connectionString, "minicopilothub", ct);
             await _pool.ExecuteAsync(async conn =>
             {
                 const string ddl = """
@@ -1245,6 +1249,20 @@ public sealed class CopilotHubStore : IAsyncDisposable
 
     // ==================== DASHBOARD & NOTIFICATIONS ====================
 
+    private async Task<List<(string App, bool Blocked, DateTime Day)>> ListOutcomesSinceAsync(DateTimeOffset since, CancellationToken ct) =>
+        await _pool.ExecuteAsync(async conn =>
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT \"AppCode\",\"Outcome\",\"CreatedAtUtc\" FROM \"UserBehaviorEvents\" WHERE \"CreatedAtUtc\" >= @since;";
+            VinaDbUtil.AddParameter(cmd, "@since", since.ToUniversalTime().ToString("O"));
+            var list = new List<(string, bool, DateTime)>();
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                if (r.GetString(1) is "Allowed" or "BlockedByRbac" or "BlockedSecurityGuard")
+                    list.Add((r.GetString(0), r.GetString(1) != "Allowed", ParseNullableDto(r, 2)!.Value.ToOffset(TimeSpan.FromHours(7)).Date));
+            return list;
+        }, ct);
+
     public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(CancellationToken ct = default)
     {
         await EnsureSchemaAndSeedAsync(ct);
@@ -1275,6 +1293,9 @@ public sealed class CopilotHubStore : IAsyncDisposable
             .Take(8)
             .ToList();
 
+        var firstDay = DateTimeOffset.UtcNow.AddHours(7).Date.AddDays(-6); // ngày theo giờ Việt Nam
+        var week = await ListOutcomesSinceAsync(new DateTimeOffset(firstDay, TimeSpan.FromHours(7)), ct);
+
         var riskDist = new List<RiskBucketStat>
         {
             new("Thấp (0-30)", events24h.Count(e => e.RiskScore <= 30)),
@@ -1294,7 +1315,12 @@ public sealed class CopilotHubStore : IAsyncDisposable
             HighRiskEvents24h: highRisk24h,
             RecentAlerts: alerts.Take(6).ToList(),
             TopApps: topApps,
-            RiskDistribution: riskDist);
+            RiskDistribution: riskDist,
+            Assistants7d: week.GroupBy(e => e.App, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new AssistantWeekStat(g.Key, appNameMap.GetValueOrDefault(g.Key, g.Key), g.Count(e => !e.Blocked), g.Count(e => e.Blocked)))
+                .OrderByDescending(a => a.Answered).ThenByDescending(a => a.Blocked).ThenBy(a => a.AppCode).ToList(),
+            Days7d: Enumerable.Range(0, 7).Select(i => firstDay.AddDays(i))
+                .Select(d => new DayStat(d.ToString("yyyy-MM-dd"), week.Count(e => e.Day == d && !e.Blocked), week.Count(e => e.Day == d && e.Blocked))).ToList());
     }
 
     public async Task<NotificationFeedResponse> GetNotificationFeedAsync(CancellationToken ct = default)

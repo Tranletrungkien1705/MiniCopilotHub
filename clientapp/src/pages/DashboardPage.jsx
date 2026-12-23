@@ -1,39 +1,28 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, toList } from '../api/client.js';
-import {
-  ActivityRadarIcon,
-  AlertTriangleIcon,
-  ApiBookIcon,
-  BotConsoleIcon,
-  DashboardIcon,
-  KeyVaultIcon,
-  ShieldUsersIcon,
-  SparklesIcon,
-  SyncIcon
-} from '../components/Icons.jsx';
-import { DetailDrawer, RiskScoreBar, SeverityBadge, formatDateTime } from '../components/DetailDrawer.jsx';
+import { DetailDrawer, SeverityBadge, formatDateTime } from '../components/DetailDrawer.jsx';
+import { VinaScene } from '../scene/VinaScene.jsx';
+import './dashboard.css';
 
-export function DashboardPage({ onNavigate, onToast, onSummaryLoaded }) {
+const nf = new Intl.NumberFormat('vi-VN');
+
+export function DashboardPage({ onNavigate, onNavigatePath, onToast, onSummaryLoaded }) {
   const [summary, setSummary] = useState(null);
-  const [apps, setApps] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    setFailed(false);
     try {
-      const [sumData, appsData] = await Promise.all([
-        api.getDashboardSummary(),
-        api.getRegistryApps().catch(() => [])
-      ]);
+      const sumData = await api.getDashboardSummary();
       setSummary(sumData);
-      setApps(toList(appsData));
       onSummaryLoaded?.(sumData);
     } catch (err) {
+      if (err.status === 401) { setSignedOut(true); return; }
+      setFailed(true);
       onToast?.(err.message || 'Không tải được dữ liệu tổng quan.', 'error');
-    } finally {
-      setLoading(false);
     }
   }, [onToast, onSummaryLoaded]);
 
@@ -71,233 +60,96 @@ export function DashboardPage({ onNavigate, onToast, onSummaryLoaded }) {
     }
   };
 
-  const recentAlerts = toList(summary?.recentAlerts);
-  const topAppsFromSummary = toList(summary?.topApps);
-  const topAppCoverage = apps.length > 0
-    ? [...apps].sort((a, b) => (b.endpointCount || 0) - (a.endpointCount || 0)).slice(0, 10)
-    : topAppsFromSummary.slice(0, 10);
+  const assistants = toList(summary?.assistants7d);
+  const stars = assistants.slice(0, 8);
+  const days = toList(summary?.days7d);
+  const answered = days.reduce((n, d) => n + d.answered, 0);
+  const blocked = days.reduce((n, d) => n + d.blocked, 0);
+  const peak = Math.max(1, ...days.map((d) => d.answered + d.blocked));
+  const alerts = toList(summary?.recentAlerts).filter((a) => a.status === 'Open' || a.status === 'Investigating');
+  const scene = useMemo(() => ({ rows: stars.map((a) => ({ value: a.answered, bad: a.blocked, name: a.appName, note: `${nf.format(a.answered)} trả lời${a.blocked ? `, ${nf.format(a.blocked)} bị chặn` : ''}` })) }), [summary]); // eslint-disable-line react-hooks/exhaustive-deps
+  const todos = summary ? [
+    { n: summary.openAlerts, text: 'cảnh báo đang mở', page: 'monitor', late: true },
+    { n: summary.highRiskEvents24h, text: 'lượt hỏi rủi ro cao trong 24 giờ', page: 'monitor' },
+    { n: summary.suspendedUsers, text: 'tài khoản đang bị khóa', page: 'rbac' }
+  ].filter((t) => t.n > 0) : [];
+  const wait = (height, view) => (failed
+    ? <p className="nb-failed" role="alert">Không tải được phần này. <button type="button" onClick={loadData}>Thử lại</button></p>
+    : summary ? view() : <div className="nb-skel" style={{ height }} role="status" aria-label="Đang tải" />);
 
-  const maxBar = Math.max(
-    1,
-    ...topAppCoverage.map((a) => (a.endpointCount ?? a.eventCount ?? 0))
+  if (signedOut) return (
+    <div className="nb" data-dash="san-khau">
+      <VinaScene className="nb-scene" label="Khối não ánh sáng của các trợ lý AI" load={() => import('../scene/neural.js')} data={scene} />
+      <section className="nb-front nb-signin">
+        <div className="nb-hero">
+          <h1><span>Đăng nhập để xem hoạt động của các trợ lý</span></h1>
+          <a className="nb-go" href="/sso-signin?returnTo=%2F">Đăng nhập</a>
+        </div>
+      </section>
+    </div>
   );
 
-  const kpis = [
-    {
-      label: 'App kết nối',
-      value: summary?.totalApps ?? apps.length ?? 39,
-      sub: 'Ứng dụng trong hệ sinh thái',
-      icon: <DashboardIcon size={16} />,
-      onClick: () => onNavigate('registry')
-    },
-    {
-      label: 'API đã trích dẫn',
-      value: summary?.totalApis ?? 0,
-      sub: 'Kèm mô tả tác dụng & schema',
-      icon: <ApiBookIcon size={16} />,
-      onClick: () => onNavigate('registry')
-    },
-    {
-      label: 'Key / Token hoạt động',
-      value: summary?.activeKeys ?? 0,
-      sub: 'Mã hóa an toàn trong Kho Key',
-      icon: <KeyVaultIcon size={16} />,
-      onClick: () => onNavigate('vault')
-    },
-    {
-      label: 'Quy tắc phân quyền',
-      value: summary?.activePolicies ?? 0,
-      sub: `${summary?.suspendedUsers ?? 0} tài khoản đang tạm khóa`,
-      icon: <ShieldUsersIcon size={16} />,
-      onClick: () => onNavigate('rbac')
-    },
-    {
-      label: 'Hành vi 24 giờ',
-      value: summary?.events24h ?? 0,
-      sub: `${summary?.highRiskEvents24h ?? 0} lượt điểm rủi ro cao`,
-      icon: <ActivityRadarIcon size={16} />,
-      tone: (summary?.highRiskEvents24h || 0) > 0 ? 'warn' : undefined,
-      onClick: () => onNavigate('monitor')
-    },
-    {
-      label: 'Cảnh báo rủi ro mở',
-      value: summary?.openAlerts ?? 0,
-      sub: 'Cần quản trị viên kiểm tra',
-      icon: <AlertTriangleIcon size={16} />,
-      tone: (summary?.openAlerts || 0) > 0 ? 'danger' : undefined,
-      onClick: () => onNavigate('monitor')
-    }
-  ];
-
   return (
-    <div>
-      <div className="ch-page-head">
+    <div className="nb" data-dash="san-khau">
+      <VinaScene
+        className="nb-scene"
+        label="Khối não ánh sáng, mỗi cụm sáng là một trợ lý đang trả lời"
+        load={() => import('../scene/neural.js')}
+        data={scene}
+        items={stars.map((a) => ({ label: a.appName, note: `${nf.format(a.answered)} câu đã trả lời${a.blocked ? `, ${nf.format(a.blocked)} câu bị chặn` : ''}` }))}
+        onPick={(i) => stars[i] && onNavigatePath(`/registry/${encodeURIComponent(stars[i].appCode)}`)}
+      />
+
+      <section className="nb-front">
+        <div className="nb-todo">
+          <h2>Cần xử lý</h2>
+          {wait(100, () => !summary.canSeePeople ? <p>Việc cần xử lý chỉ hiện với người quản trị.</p> : todos.length === 0 ? <p>Không có việc nào đang chờ.</p> : (
+            <ul>{todos.map((t) => <li key={t.text}><button type="button" className={t.late ? 'late' : ''} onClick={() => onNavigate(t.page)}><b>{nf.format(t.n)}</b> {t.text}</button></li>)}</ul>
+          ))}
+        </div>
+        <div className="nb-hero">
+          {wait(150, () => <h1><b>{nf.format(answered)}</b><span>câu hỏi đã trả lời trong 7 ngày</span></h1>)}
+          <button type="button" className="nb-go" onClick={() => onNavigate('console')}>Mở bàn hỏi đáp</button>
+        </div>
+        <div className="nb-week">
+          <h2>Câu hỏi mỗi ngày</h2>
+          {wait(120, () => (
+            <>
+              <ol>{days.map((d) => (
+                <li key={d.date} title={`${d.answered} trả lời, ${d.blocked} bị chặn`}>
+                  <b>{nf.format(d.answered + d.blocked)}</b>
+                  <i className="no" style={{ height: `${(d.blocked / peak) * 74}px` }} /><i style={{ height: `${(d.answered / peak) * 74}px` }} />
+                  <span>{d.date.slice(8)}/{d.date.slice(5, 7)}</span>
+                </li>
+              ))}</ol>
+              <p className="nb-key"><i /> Đã trả lời: {nf.format(answered)} <i className="no" /> Bị chặn: {nf.format(blocked)}</p>
+            </>
+          ))}
+        </div>
+      </section>
+
+      <section className="nb-below">
         <div>
-          <h1 className="ch-page-title">Tổng quan Trung tâm AI</h1>
-          <p className="ch-page-desc">
-            Giám sát hợp nhất 39 ứng dụng kết nối, kho API đã trích dẫn, kho khóa kết nối AI, phân quyền và cảnh báo an toàn theo thời gian thực.
-          </p>
+          <h2>Cảnh báo mới nhất</h2>
+          {wait(260, () => !summary.canSeePeople ? <p>Cảnh báo chỉ hiện với người quản trị.</p> : alerts.length === 0 ? <p>Không có cảnh báo nào đang mở.</p> : (
+            <ul className="nb-alerts">{alerts.map((a) => (
+              <li key={a.id}><button type="button" onClick={() => setSelectedAlert(a)}>
+                <SeverityBadge severity={a.severity} /><strong>{a.title}</strong><span>{a.userEmail}</span><time>{formatDateTime(a.createdAtUtc)}</time>
+              </button></li>
+            ))}</ul>
+          ))}
+          <button type="button" className="nb-link" onClick={() => onNavigate('monitor')}>Xem toàn bộ nhật ký</button>
         </div>
-        <div className="ch-head-actions">
-          <button type="button" className="ch-btn" onClick={loadData} disabled={loading}>
-            <SyncIcon size={15} />
-            <span>{loading ? 'Đang tải...' : 'Làm mới dữ liệu'}</span>
-          </button>
-          <button type="button" className="ch-btn ch-btn-primary" onClick={() => onNavigate('console')}>
-            <BotConsoleIcon size={15} />
-            <span>Mở Bàn điều hành Chatbot</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 6 KPI Cards */}
-      <div className="ch-kpi-grid">
-        {kpis.map((k) => (
-          <div
-            key={k.label}
-            className="ch-kpi-card"
-            role="button"
-            tabIndex={0}
-            style={{ cursor: 'pointer' }}
-            onClick={k.onClick}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') k.onClick(); }}
-          >
-            <div className="ch-kpi-top">
-              <span className="ch-kpi-label">{k.label}</span>
-              <span className={`ch-kpi-icon ${k.tone || ''}`}>{k.icon}</span>
-            </div>
-            <div className="ch-kpi-value">{loading && !summary ? '—' : k.value}</div>
-            <div className="ch-kpi-sub">{k.sub}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Quick-Action Banner */}
-      <div className="ch-banner">
         <div>
-          <h2 className="ch-banner-title">Thử nghiệm Chatbot Phân quyền &amp; Giám sát ngay</h2>
-          <p className="ch-banner-desc">
-            Tra cứu tác dụng từng hàm API bằng tiếng Việt, kiểm tra tài khoản bị chặn 403 trong ngày hoặc gán vai trò mới với bước xác nhận an toàn trước khi lưu.
-          </p>
+          <h2>Trợ lý được hỏi nhiều</h2>
+          {wait(260, () => assistants.length === 0 ? <p>Chưa có câu hỏi nào trong 7 ngày.</p> : (
+            <ul className="nb-rank">{assistants.slice(0, 10).map((a) => (
+              <li key={a.appCode}><button type="button" onClick={() => onNavigatePath(`/registry/${encodeURIComponent(a.appCode)}`)}><strong>{a.appName}</strong><b>{nf.format(a.answered)}</b><em>{a.blocked ? `${nf.format(a.blocked)} bị chặn` : ''}</em></button></li>
+            ))}</ul>
+          ))}
+          <button type="button" className="nb-link" onClick={() => onNavigate('registry')}>{summary ? `Kho ${nf.format(summary.totalApis)} API của ${nf.format(summary.totalApps)} ứng dụng` : 'Mở kho API'}</button>
         </div>
-        <div className="ch-head-actions">
-          <button type="button" className="ch-btn ch-btn-soft" onClick={() => onNavigate('registry')}>
-            <ApiBookIcon size={15} />
-            <span>Tra cứu Kho API</span>
-          </button>
-          <button type="button" className="ch-btn ch-btn-primary" onClick={() => onNavigate('console')}>
-            <SparklesIcon size={15} />
-            <span>Thử nghiệm Chatbot ngay</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Open Alerts + Top Apps API Coverage */}
-      <div className="ch-grid-2">
-        <section className="ch-card">
-          <div className="ch-card-header">
-            <h3 className="ch-card-title">
-              <AlertTriangleIcon size={16} />
-              <span>Cảnh báo rủi ro đang mở ({recentAlerts.length})</span>
-            </h3>
-            <button type="button" className="ch-btn ch-btn-sm" onClick={() => onNavigate('monitor')}>
-              Xem toàn bộ nhật ký
-            </button>
-          </div>
-          <div className="ch-table-wrap">
-            {recentAlerts.length === 0 ? (
-              <div className="ch-empty">
-                {loading ? 'Đang tải danh sách cảnh báo...' : 'Không có cảnh báo rủi ro nào đang mở. Hệ thống vận hành an toàn.'}
-              </div>
-            ) : (
-              <table className="ch-table">
-                <thead>
-                  <tr>
-                    <th>Mức độ</th>
-                    <th>Cảnh báo &amp; Mã quy tắc</th>
-                    <th>Tài khoản</th>
-                    <th>Ứng dụng</th>
-                    <th>Thời điểm</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentAlerts.map((a) => (
-                    <tr
-                      key={a.id}
-                      onDoubleClick={() => setSelectedAlert(a)}
-                      onClick={() => setSelectedAlert(a)}
-                      title="Nhấn hoặc nhấp đúp để xem chi tiết và xử lý"
-                    >
-                      <td><SeverityBadge severity={a.severity} /></td>
-                      <td>
-                        <div style={{ fontWeight: 700, color: '#0f172a' }}>{a.title}</div>
-                        <div className="ch-hint">{a.ruleCode}</div>
-                      </td>
-                      <td><span className="ch-code">{a.userEmail}</span></td>
-                      <td><span className="ch-badge ch-badge-slate">{a.appCode || 'Toàn hệ thống'}</span></td>
-                      <td style={{ whiteSpace: 'nowrap', color: '#64748b', fontSize: 12 }}>{formatDateTime(a.createdAtUtc)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
-
-        <section className="ch-card">
-          <div className="ch-card-header">
-            <h3 className="ch-card-title">
-              <ApiBookIcon size={16} />
-              <span>Độ phủ API &amp; Mức sử dụng theo Ứng dụng</span>
-            </h3>
-            <button type="button" className="ch-btn ch-btn-sm" onClick={() => onNavigate('registry')}>
-              Quản lý 39 App
-            </button>
-          </div>
-          <div className="ch-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {topAppCoverage.length === 0 ? (
-              <div className="ch-empty">{loading ? 'Đang tải biểu đồ độ phủ...' : 'Chưa có dữ liệu thống kê ứng dụng.'}</div>
-            ) : (
-              topAppCoverage.map((item) => {
-                const count = item.endpointCount ?? item.eventCount ?? 0;
-                const pct = Math.max(6, Math.round((count / maxBar) * 100));
-                return (
-                  <div key={item.appCode} className="ch-bar-row">
-                    <div style={{ fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.appName || item.appCode}>
-                      {item.appCode}
-                    </div>
-                    <div className="ch-bar-track">
-                      <div className="ch-bar-fill" style={{ width: `${pct}%` }} />
-                    </div>
-                    <div style={{ textAlign: 'right', fontWeight: 700, color: '#00703c', fontVariantNumeric: 'tabular-nums' }}>
-                      {count}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-
-            {topAppsFromSummary.length > 0 ? (
-              <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginBottom: 8, textTransform: 'uppercase' }}>
-                  Ứng dụng có lưu lượng hành vi cao nhất
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {topAppsFromSummary.slice(0, 5).map((s) => (
-                    <div key={s.appCode} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 12.5 }}>
-                      <span style={{ fontWeight: 600, minWidth: 110 }}>{s.appCode}</span>
-                      <span className="ch-hint">{s.eventCount} lượt · {s.blockedCount} bị chặn</span>
-                      <div style={{ width: 110 }}>
-                        <RiskScoreBar score={Math.round(s.avgRiskScore || 0)} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </section>
-      </div>
+      </section>
 
       {/* Alert Detail Drawer */}
       <DetailDrawer

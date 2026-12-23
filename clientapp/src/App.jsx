@@ -84,10 +84,10 @@ function pathForPage(key) {
 const DEFAULT_SESSION = {
   authenticated: false,
   checked: false,
-  fullName: 'Quản trị viên AI',
-  email: 'admin@vinacore.vn',
-  roles: ['Admin'],
-  tenant: 'VinaCore'
+  fullName: '',
+  email: '',
+  roles: [],
+  tenant: ''
 };
 
 function AppShell() {
@@ -197,7 +197,7 @@ function AppShell() {
     }))
   ), [summaryCounts]);
 
-  const userDisplay = session.fullName || session.name || session.email || 'Tài khoản';
+  const userDisplay = session.fullName || session.name || session.email || 'Khách';
   const avatarInitial = String(userDisplay).trim().charAt(0).toUpperCase() || 'A';
 
   return (
@@ -238,7 +238,7 @@ function AppShell() {
         )}
         <div className="vc-main-content ch-fullwidth-content">
           {activePage === 'dashboard' ? (
-            <DashboardPage onNavigate={navigate} onToast={showToast} onSummaryLoaded={handleSummaryLoaded} />
+            <DashboardPage onNavigate={navigate} onNavigatePath={navigatePath} onToast={showToast} onSummaryLoaded={handleSummaryLoaded} />
           ) : null}
           {activePage === 'registry' ? <RegistryPage onToast={showToast} onNavigatePath={navigatePath} /> : null}
           {activePage === 'registry-detail' ? (
@@ -292,15 +292,15 @@ function AppShell() {
         <div className="ch-kv-list">
           <div className="ch-kv-row"><span className="ch-kv-key">Họ và tên</span><span className="ch-kv-val">{userDisplay}</span></div>
           <div className="ch-kv-row"><span className="ch-kv-key">Email</span><span className="ch-kv-val">{session.email || '—'}</span></div>
-          <div className="ch-kv-row"><span className="ch-kv-key">Vai trò</span><span className="ch-kv-val">{(session.roles || []).join(', ') || 'Admin'}</span></div>
-          <div className="ch-kv-row"><span className="ch-kv-key">Đơn vị</span><span className="ch-kv-val">{session.tenant || 'VinaCore'}</span></div>
+          <div className="ch-kv-row"><span className="ch-kv-key">Vai trò</span><span className="ch-kv-val">{(session.roles || []).join(', ') || '—'}</span></div>
+          <div className="ch-kv-row"><span className="ch-kv-key">Đơn vị</span><span className="ch-kv-val">{session.tenant || '—'}</span></div>
           <div className="ch-kv-row">
             <span className="ch-kv-key">Trạng thái phiên</span>
             <span className="ch-kv-val">
               {session.authenticated ? (
                 <span className="ch-badge ch-badge-green">Đã xác thực MiniSSO</span>
               ) : (
-                <span className="ch-badge ch-badge-amber">Phiên quản trị cục bộ</span>
+                <span className="ch-badge ch-badge-amber">Chưa đăng nhập</span>
               )}
             </span>
           </div>
@@ -313,7 +313,7 @@ function AppShell() {
           key={`${session?.email || 'admin'}-${(session?.roles || ['Admin']).join(',')}`}
           botName="CopilotHub AI"
           ssoLoginUrl="/api/auth/sso/login"
-          roleLabel={(session?.roles && session.roles.join(', ')) || 'Admin'}
+          roleLabel={session?.roles?.join(', ') || 'Khách'}
           suggestedPrompts={[
             'Tra cứu tác dụng các API quản lý người dùng & phân quyền',
             'Giám sát hành vi người dùng hôm nay: ai bị chặn 403 hoặc có rủi ro cao?',

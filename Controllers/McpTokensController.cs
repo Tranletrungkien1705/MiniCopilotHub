@@ -21,7 +21,7 @@ public sealed class McpTokensController(
     }
 
     [HttpGet]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,SuperAdmin,Manager,Auditor")]
     public async Task<IActionResult> ListTokens(CancellationToken ct)
     {
         var tokens = await tokenService.ListTokensAsync(ct);

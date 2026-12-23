@@ -16,7 +16,7 @@ async function request(url, options = {}) {
 
   const res = await fetch(url, init);
   if (!res.ok) {
-    let message = `Yêu cầu thất bại (HTTP ${res.status})`;
+    let message = res.status === 403 ? 'Tài khoản của bạn chưa được xem hoặc sửa phần này.' : res.status === 401 ? 'Vui lòng đăng nhập để tiếp tục.' : `Yêu cầu thất bại (HTTP ${res.status})`;
     try {
       const errData = await res.json();
       message = errData?.message || errData?.error || errData?.title || message;

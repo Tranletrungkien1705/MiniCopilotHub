@@ -23,6 +23,8 @@ public static class VinaConsentEndpoints
             string? email,
             CancellationToken ct) =>
         {
+            if (http.User.Identity?.IsAuthenticated != true) return LoginRequired();
+
             if (IsWrongAuthenticatedActor(http, userId, email))
             {
                 return Results.Json(
@@ -77,6 +79,8 @@ public static class VinaConsentEndpoints
             RevokeConsentRequest request,
             CancellationToken ct) =>
         {
+            if (http.User.Identity?.IsAuthenticated != true) return LoginRequired();
+
             if (IsWrongAuthenticatedActor(http, request.UserId, request.Email))
             {
                 return Results.Json(
@@ -109,6 +113,8 @@ public static class VinaConsentEndpoints
             int? download,
             CancellationToken ct) =>
         {
+            if (http.User.Identity?.IsAuthenticated != true) return LoginRequired();
+
             if (IsWrongAuthenticatedActor(http, userId, email))
             {
                 return Results.Json(
@@ -128,6 +134,11 @@ public static class VinaConsentEndpoints
 
         return group;
     }
+
+    /// <summary>Hồ sơ đồng thuận là dữ liệu cá nhân: khách không được xem, xuất hay thu hồi bằng cách tự khai email.</summary>
+    private static IResult LoginRequired() => Results.Json(
+        new { error = "LOGIN_REQUIRED", message = "Vui lòng đăng nhập để tiếp tục." },
+        statusCode: StatusCodes.Status401Unauthorized);
 
     internal static bool IsWrongAuthenticatedActor(
         HttpContext http,

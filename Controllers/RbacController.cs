@@ -14,7 +14,7 @@ public sealed class RbacController(
     HubAuthService auth) : ControllerBase
 {
     [HttpGet("policies")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> ListPolicies(
         [FromQuery] string? q,
         [FromQuery] string? subjectType,
@@ -62,7 +62,7 @@ public sealed class RbacController(
     }
 
     [HttpPost("evaluate")]
-    [AllowAnonymous]
+    [Authorize]
     public async Task<IActionResult> Evaluate([FromBody] RbacEvaluateRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.RouteTemplate))
@@ -75,7 +75,7 @@ public sealed class RbacController(
     }
 
     [HttpGet("accounts")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,SuperAdmin,Manager,Auditor")]
     public async Task<IActionResult> ListAccounts(CancellationToken ct)
     {
         var accounts = await store.ListAccountsAsync(ct);
@@ -98,7 +98,7 @@ public sealed class RbacController(
     }
 
     [HttpGet("history")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin,SuperAdmin,Manager,Auditor")]
     public async Task<IActionResult> GetHistory([FromQuery] int limit = 100, CancellationToken ct = default)
     {
         var history = await store.ListRbacHistoryAsync(limit, ct);

@@ -1,0 +1,49 @@
+/* Sân khấu: khối não chiếm trọn khung trên, số liệu đứng ở mép sân khấu, không vật nào bay qua chữ */
+.nb { background: #080613; color: #ddd6f3; font: 400 15px/1.55 'Be Vietnam Pro', system-ui, sans-serif; }
+.nb h1, .nb h2 { margin: 0; color: #fbf9ff; font-family: 'Lexend Variable', 'Be Vietnam Pro', system-ui, sans-serif; font-weight: 500; }
+.nb h2 { font-size: 18px; margin-bottom: 14px; }
+.nb p { margin: 0; }
+.nb ul, .nb ol { list-style: none; margin: 0; padding: 0; }
+.nb button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+.nb .nb-scene { height: max(330px, calc(100vh - 56px - 262px)); }
+.nb .vs-now { bottom: 10px; background: rgba(20, 14, 44, .92); color: #ddd6f3; border-radius: 22px; box-shadow: none; }
+.nb .vs-now strong { color: #a9e2ff; }
+.nb-front { display: grid; grid-template-columns: 1fr minmax(360px, auto) 1fr; gap: 48px; align-items: end; min-height: 262px; box-sizing: border-box; padding: 0 40px 30px; background: linear-gradient(#080613, #100b24); }
+.nb-front > div { align-self: start; padding-top: 14px; }
+.nb-hero { text-align: center; }
+.nb-hero h1 b { display: block; font-size: clamp(96px, 9.4vw, 148px); font-weight: 600; line-height: .92; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.nb-hero h1 span { font-size: 17px; font-weight: 400; color: #c9bfea; }
+.nb .nb-go { margin-top: 14px; min-height: 44px; padding: 0 26px; border-radius: 22px; background: var(--vc-brand); color: #fff; font-weight: 600; }
+.nb .nb-go:hover { background: #6d55bf; }
+.nb-todo li button { min-height: 44px; padding: 0; }
+.nb-todo b { font: 600 22px 'Lexend Variable', sans-serif; margin-right: 6px; }
+.nb-todo .late { color: #ffb0a3; }
+.nb-todo button:hover, .nb-alerts button:hover strong, .nb-rank button:hover strong, .nb-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.nb-week { justify-self: end; width: min(100%, 370px); }
+.nb-week ol { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; height: 124px; }
+.nb-week li { display: flex; flex-direction: column; justify-content: flex-end; font-size: 13px; color: #b7acd9; }
+.nb-week li b { color: #fbf9ff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nb-week i { display: block; background: #8f7ae0; border-radius: 3px 3px 0 0; } .nb-week i.no { background: #ff8f7d; margin-bottom: 2px; }
+.nb-week li span { margin-top: 6px; font-variant-numeric: tabular-nums; }
+.nb-key { margin-top: 10px !important; font-size: 13px; color: #b7acd9; } .nb-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 0; } .nb-key i.no { margin: 0 4px 0 14px; }
+.nb-below { display: grid; grid-template-columns: 1.25fr 1fr; gap: 56px 80px; padding: 40px 40px 64px; background: #f8f6fd; color: #423a5c; }
+.nb-below h2 { color: #221740; }
+.nb-below li + li { border-top: 1px solid #e2dcf2; }
+.nb-below li button { width: 100%; padding: 12px 0; }
+.nb-alerts button { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 2px 14px; align-items: start; }
+.nb-alerts strong { color: #221740; font-weight: 600; } .nb-alerts span:not(:first-child) { grid-column: 2; grid-row: 2; font-size: 13.5px; overflow-wrap: anywhere; } .nb-alerts time { grid-column: 3; grid-row: 1; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.nb-rank button { display: grid; grid-template-columns: minmax(0, 1fr) 48px 92px; align-items: baseline; }
+.nb-rank strong { color: #221740; font-weight: 500; } .nb-rank b { text-align: right; font: 600 17px 'Lexend Variable', sans-serif; font-variant-numeric: tabular-nums; } .nb-rank em { text-align: right; font-style: normal; font-size: 13.5px; color: #b3341f; }
+.nb .nb-link { min-height: 44px; padding: 0; margin-top: 8px; color: var(--vc-brand); font-weight: 600; }
+.nb-skel { border-radius: 12px; background: linear-gradient(100deg, rgba(143, 122, 224, .12) 30%, rgba(143, 122, 224, .28) 50%, rgba(143, 122, 224, .12) 70%) 0 0 / 220% 100%; animation: nb-wait 1.4s linear infinite; }
+@keyframes nb-wait { to { background-position: -220% 0; } }
+.nb .nb-failed button { font-weight: 600; text-decoration: underline; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .nb-skel { animation: none; } }
+@media (max-width: 1100px) { .nb-front { grid-template-columns: 1fr 1fr; } .nb-hero { grid-column: 1 / -1; grid-row: 1; } }
+@media (max-width: 900px) {
+  .nb .nb-scene { height: 340px; }
+  .nb-front { grid-template-columns: minmax(0, 1fr); gap: 30px; padding: 0 18px 32px; } .nb-week { justify-self: stretch; width: auto; }
+  .nb-below { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 30px 18px 80px; }
+  .nb-alerts button { grid-template-columns: minmax(0, 1fr) auto; } .nb-alerts strong { grid-column: 1 / -1; grid-row: 2; } .nb-alerts span:not(:first-child) { grid-column: 1 / -1; grid-row: 3; } .nb-alerts time { grid-column: 2; grid-row: 1; }
+}
+.nb-signin { grid-template-columns: minmax(0, 1fr); } .nb-signin h1 span { font-size: 24px; } a.nb-go { display: inline-block; text-decoration: none; }
