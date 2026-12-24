@@ -53,6 +53,7 @@ public sealed class VinaMediaVaultStore : IAsyncDisposable
     public const long MaxDatabaseBytes = 2L * 1024 * 1024; // 2 MB: giới hạn khi phải giữ nội dung trong cơ sở dữ liệu
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
     private const string MarkerId = "__ready";
+    internal const string DefaultOrg = "default"; // app không chia tổ chức
     private const string Columns = "\"Id\", \"Title\", \"FileName\", \"ContentType\", \"MediaType\", \"SizeBytes\", \"UploadedBy\", \"CreatedAtUtc\", \"Source\", \"StorageFileName\", \"RemoteUrl\", \"OrgId\"";
 
     private static readonly Dictionary<string, (string ContentType, string MediaType)> AllowedExtensions =
@@ -169,6 +170,15 @@ public sealed class VinaMediaVaultStore : IAsyncDisposable
         return (true, found.ContentType, found.MediaType, null);
     }
 
+    private static readonly Regex PersonalPaper = new(
+        @"cccd|cmnd|căn[\s_-]*cước|can[\s_-]*cuoc|chứng[\s_-]*minh[\s_-]*(nhân|thư)|hộ[\s_-]*chiếu|ho[\s_-]*chieu|passport|hợp[\s_-]*đồng|hop[\s_-]*dong",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>PDF, hợp đồng, giấy tờ tùy thân: phải đăng nhập mới mở được. Tệp mẫu của hệ thống thì không.</summary>
+    // shortcut: ảnh giấy tờ chỉ nhận ra qua tên tệp hoặc tiêu đề; cần chắc chắn thì app bật RequireLoginForMediaFiles.
+    internal static bool IsPrivateDocument(VinaMediaItem i) =>
+        i.Source != "seed" && (i.MediaType == "pdf" || PersonalPaper.IsMatch($"{i.Title} {i.FileName}".Normalize(NormalizationForm.FormC)));
+
     private static string? DetectContent(byte[] b)
     {
         bool At(int offset, ReadOnlySpan<byte> magic) => b.Length >= offset + magic.Length && b.AsSpan(offset, magic.Length).SequenceEqual(magic);
@@ -197,12 +207,16 @@ public sealed class VinaMediaVaultStore : IAsyncDisposable
     }
 
     /// <param name="orgId">Tổ chức của người xem; tệp của tổ chức khác bị ẩn. null = chưa đăng nhập, chỉ thấy tệp mẫu.</param>
+    /// <param name="viewer">Người xem. Có giá trị thì tệp cũ chưa ghi tổ chức chỉ hiện với người tải lên (hoặc app không chia tổ chức).</param>
+    /// <param name="seeUploaders">false: bỏ email người tải của người khác, và không tìm theo email đó được.</param>
     public async Task<IReadOnlyList<VinaMediaItem>> ListAsync(
         string routePrefix,
         string? typeFilter = null,
         string? query = null,
         string? orgId = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? viewer = null,
+        bool seeUploaders = true)
     {
         await EnsureReadyAsync(ct);
         var rows = await _pool.ExecuteAsync(async conn =>
@@ -217,7 +231,13 @@ public sealed class VinaMediaVaultStore : IAsyncDisposable
             VinaDbUtil.AddParameter(cmd, "@org", orgId ?? string.Empty);
             var list = new List<VinaMediaItem>();
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            while (await r.ReadAsync(ct)) list.Add(Read(r).Item);
+            while (await r.ReadAsync(ct))
+            {
+                var (item, org) = Read(r);
+                var mine = item.UploadedBy.Equals(viewer, StringComparison.OrdinalIgnoreCase);
+                if (viewer is not null && org.Length == 0 && item.Source != "seed" && !mine && orgId != DefaultOrg) continue;
+                list.Add(seeUploaders || mine ? item : item with { UploadedBy = string.Empty });
+            }
             return list;
         }, ct);
 
@@ -681,18 +701,24 @@ public static class VinaMediaVaultEndpoints
                 : (options?.ResolveMediaOrg?.Invoke(http)
                     ?? http.User.FindFirstValue("tenant")
                     ?? http.User.FindFirstValue("tenant_id")
-                    ?? "default").Trim();
+                    ?? VinaMediaVaultStore.DefaultOrg).Trim();
 
         var group = endpoints.MapGroup(cleanPrefix).WithTags("VinaCore Media Vault");
 
         group.MapGet("/", async (HttpContext http, string? type, string? q, CancellationToken ct) =>
         {
+            if (ResolveOrg(http) is not { } org)
+            {
+                return Error(StatusCodes.Status401Unauthorized, "UNAUTHORIZED", "Vui lòng đăng nhập để xem kho tệp.");
+            }
+
             var store = ResolveStore(http);
-            var org = ResolveOrg(http);
-            var allItems = await store.ListAsync(cleanPrefix, null, null, org, ct);
+            var viewer = ResolveActorIdentity(http.User);
+            var isAdmin = IsAdminUser(http.User);
+            var allItems = await store.ListAsync(cleanPrefix, null, null, org, ct, viewer, isAdmin);
             var filtered = (string.IsNullOrWhiteSpace(type) && string.IsNullOrWhiteSpace(q))
                 ? allItems
-                : await store.ListAsync(cleanPrefix, type, q, org, ct);
+                : await store.ListAsync(cleanPrefix, type, q, org, ct, viewer, isAdmin);
 
             return Results.Ok(new
             {
@@ -775,8 +801,10 @@ public static class VinaMediaVaultEndpoints
         {
             var viewer = ResolveOrg(http);
             var (item, org, path, bytes) = await ResolveStore(http).GetFileForStreamingAsync(id, ct);
-            var isSeed = item?.Source == "seed";
-            if (item is not null && !isSeed && options?.RequireLoginForMediaFiles == true)
+            // Ảnh vẫn mở được không cần đăng nhập vì trang công khai (tra cứu tem, gian hàng) dùng; mã tệp ngẫu nhiên nên không dò được.
+            var needLogin = item is not null && item.Source != "seed" &&
+                (options?.RequireLoginForMediaFiles == true || VinaMediaVaultStore.IsPrivateDocument(item));
+            if (item is not null && needLogin)
             {
                 if (viewer is null) return Error(StatusCodes.Status401Unauthorized, "UNAUTHORIZED", "Vui lòng đăng nhập để xem tệp.");
                 if (org.Length > 0 && !org.Equals(viewer, StringComparison.OrdinalIgnoreCase)) item = null;
@@ -796,7 +824,7 @@ public static class VinaMediaVaultEndpoints
             disposition.SetHttpFileName(item.FileName);
             http.Response.Headers.ContentDisposition = disposition.ToString();
             http.Response.Headers["X-Content-Type-Options"] = "nosniff";
-            http.Response.Headers.CacheControl = options?.RequireLoginForMediaFiles == true ? "private, max-age=3600" : "public, max-age=3600";
+            http.Response.Headers.CacheControl = needLogin ? "private, max-age=3600" : "public, max-age=3600";
             if (item.MediaType == "image")
             {
                 // SVG mở thẳng trên tên miền của app không chạy được mã, kể cả tệp tải lên trước khi có bộ lọc.

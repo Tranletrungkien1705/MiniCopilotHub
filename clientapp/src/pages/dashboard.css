@@ -46,4 +46,4 @@
   .nb-below { grid-template-columns: minmax(0, 1fr); gap: 40px; padding: 30px 18px 80px; }
   .nb-alerts button { grid-template-columns: minmax(0, 1fr) auto; } .nb-alerts strong { grid-column: 1 / -1; grid-row: 2; } .nb-alerts span:not(:first-child) { grid-column: 1 / -1; grid-row: 3; } .nb-alerts time { grid-column: 2; grid-row: 1; }
 }
-.nb-signin { grid-template-columns: minmax(0, 1fr); } .nb-signin h1 span { font-size: 24px; } a.nb-go { display: inline-block; text-decoration: none; }
+.nb-signin { grid-template-columns: minmax(0, 1fr); } .nb-signin h1 span { font-size: 24px; } a.nb-go { display: inline-flex; align-items: center; text-decoration: none; } .nb:has(.nb-signin) { min-height: calc(100vh - 56px); }

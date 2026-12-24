@@ -714,7 +714,7 @@ public sealed partial class McpServerController(
         else if (!method.Equals("GET", StringComparison.OrdinalIgnoreCase))
         {
             remoteStatus = "SCOPED_WRITE_READY";
-            snippet = $"Đã kiểm định RBAC hợp lệ cho `{method} {route}` trên {app.AppName}. Mẫu payload: {citation?.SamplePayloadJson ?? "{}"}";
+            snippet = $"Chưa gọi {app.AppName}, chưa ghi gì: mới kiểm quyền hợp lệ cho `{method} {route}`. Mẫu payload: {citation?.SamplePayloadJson ?? "{}"}";
         }
         else
         {

@@ -729,6 +729,11 @@ export function VinaUniversalMediaHub({
         setLoading(false);
         return;
       }
+      if (resp.status === 401) {
+        setItems([]);
+        setErrorMsg('Đăng nhập để xem kho tệp.');
+        return;
+      }
       if (!resp.ok) {
         throw new Error(`Máy chủ trả về mã HTTP ${resp.status}`);
       }
