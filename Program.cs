@@ -233,6 +233,7 @@ app.Use(async (ctx, next) =>
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
+app.Use(MiniCopilotHub.Services.CopilotGate.InvokeAsync);
 app.UseAuthorization();
 
 // Enforce immediate chatbot suspension gate before VinaCopilotEndpoints executes
